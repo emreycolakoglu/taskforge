@@ -17,6 +17,8 @@ Run commands for a single package from root: `pnpm --filter @taskforge/api <cmd>
 
 ## Setup (order matters)
 
+Requires Node 24 LTS — the root `package.json` `engines` field declares `>=24` (pnpm warns rather than fails on a mismatch, and CI runs 24).
+
 ```bash
 pnpm install
 cd apps/api && pnpm prisma:generate && pnpm prisma:migrate
@@ -65,6 +67,7 @@ Schema migrations run automatically on container startup via `apps/api/docker-en
 ## Gotchas
 
 - **API `strict: false`** — the NestJS app deliberately does not use TypeScript strict mode (decorator metadata requires it). Do not add `strict: true` to `apps/api/tsconfig.json`.
+- **API compiles with `lib: ES2022`** while `target` stays `ES2021`. `@types/node` 24 removed the `compatibility/indexable.d.ts` shim that used to declare `Array.prototype.at` for old libs, so the API specs only type-check with ES2022 libs. Don't lower it back to ES2021.
 - **API is CommonJS, Web is ESM** — module resolution differs. Don't copy import patterns between apps.
 - **PrismaModule is `@Global()`** — no need to import it into feature modules.
 - **Authentication is global and on by default** — `AuthModule` binds `AuthGuard` as an `APP_GUARD`, so _every_ route requires an `Authorization: Bearer <token>` matching a live `Session` row unless it carries `@Public()`. Tokens are opaque `crypto.randomUUID()` session tokens (not JWTs); passwords are bcrypt cost 12. `@Admin()` gates admin-only routes on `user.role`. The public surface is small and deliberate: `auth/status`, `auth/onboard`, `auth/login`, `auth/forgot-password`, `auth/reset-password`, `auth/signup/:token`, two settings routes, and `public/tasks/:identifier/:number`.
