@@ -53,6 +53,7 @@ export function FilterChipsBar({
           <Button
             variant="ghost"
             size="sm"
+            id="board-filter-trigger"
             className="h-6 px-2 text-xs text-muted-foreground hover:text-foreground"
           >
             <Plus className="size-3" />

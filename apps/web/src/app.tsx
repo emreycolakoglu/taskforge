@@ -2,6 +2,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from '@/components/ui/sonner';
 import { AuthProvider } from '@/contexts/auth-context';
 import { SidebarLayout } from '@/components/sidebar-layout';
+import { AppCommandDeck } from '@/components/app-command-deck';
 import { HomePage } from '@/pages/home-page';
 import { TasksPage } from '@/pages/tasks-page';
 import { SettingsPage } from '@/pages/settings-page';
@@ -40,6 +41,7 @@ import { PublicDocumentPage } from '@/pages/public-document-page';
 function AuthedRoutes() {
   return (
     <AuthProvider>
+      <AppCommandDeck />
       <Routes>
         <Route path="/onboarding" element={<OnboardingPage />} />
         <Route path="/login" element={<LoginPage />} />

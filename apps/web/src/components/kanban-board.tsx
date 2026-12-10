@@ -31,6 +31,7 @@ import { BoardHeaderBar } from './board-header-bar';
 import { FilterChipsBar } from './filter-chips-bar';
 import { QuickAddInput } from './quick-add-input';
 import { CreateTaskDialog } from './create-task-dialog';
+import { useBoardCommand } from '@/lib/board-commands';
 import { SaveViewDialog } from './save-view-dialog';
 import { SaveViewTrigger } from './save-view-trigger';
 import { LabelPill } from './label-pill';
@@ -243,6 +244,16 @@ export function KanbanBoard() {
     if (activeView) setLayoutOverride(mode);
     setViewMode(mode);
   };
+
+  // App-wide shortcuts (N / F / B) cross the route boundary as window events;
+  // the board owns the dialog, the filter row and the layout toggle.
+  useBoardCommand('new-task', () => setCreateDialogOpen(true));
+  useBoardCommand('toggle-layout', () =>
+    handleViewModeChange(effectiveViewMode === 'kanban' ? 'list' : 'kanban'),
+  );
+  useBoardCommand('focus-filter', () => {
+    document.getElementById('board-filter-trigger')?.focus();
+  });
 
   const handleSaveView = ({ name, shared }: { name: string; shared: boolean }) => {
     if (!id) return;

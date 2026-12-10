@@ -2,6 +2,7 @@ import * as React from 'react';
 import { Command as CommandPrimitive } from 'cmdk';
 import { Search } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { DialogTitle, DialogDescription } from '@/components/ui/dialog';
 
 /**
  * Command — searchable list primitive over cmdk.
@@ -110,8 +111,36 @@ const CommandItem = React.forwardRef<
 ));
 CommandItem.displayName = CommandPrimitive.Item.displayName;
 
+/**
+ * CommandDialog — the palette shell over cmdk's Radix-Dialog variant.
+ *
+ * Radix supplies what the hand-rolled overlay did not: a real focus trap while
+ * open, Escape-to-close, aria-modal, and pointer-outside dismissal. The panel
+ * styling stays on the graphite/hairline surface stack; no Lime here.
+ */
+const CommandDialog = React.forwardRef<
+  React.ElementRef<typeof CommandPrimitive.Dialog>,
+  React.ComponentPropsWithoutRef<typeof CommandPrimitive.Dialog>
+>(({ className, overlayClassName, children, ...props }, ref) => (
+  <CommandPrimitive.Dialog
+    ref={ref}
+    overlayClassName={cn('fixed inset-0 z-50 bg-black/60 backdrop-blur-sm', overlayClassName)}
+    contentClassName={cn(
+      'fixed left-1/2 top-[15vh] z-50 w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 overflow-hidden rounded-xl border border-graphite bg-popover text-popover-foreground shadow-xl outline-none',
+      className,
+    )}
+    {...props}
+  >
+    <DialogTitle className="sr-only">Command palette</DialogTitle>
+    <DialogDescription className="sr-only">Search tasks, boards, and actions.</DialogDescription>
+    {children}
+  </CommandPrimitive.Dialog>
+));
+CommandDialog.displayName = 'CommandDialog';
+
 export {
   Command,
+  CommandDialog,
   CommandInput,
   CommandList,
   CommandEmpty,
