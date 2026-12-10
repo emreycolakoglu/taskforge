@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { McpService, AuthUser } from './mcp.service';
 import { TOOL_DEFINITIONS } from './tool-definitions';
 
@@ -24,8 +25,14 @@ export class McpServerFactory {
     for (const def of TOOL_DEFINITIONS) {
       server.registerTool(
         def.name,
-        { title: def.title, description: def.description, inputSchema: def.inputSchema },
-        async (args: Record<string, unknown>) => {
+        {
+          title: def.title,
+          description: def.description,
+          // SDK 1.32's registerTool generic recurses over ZodRawShape (TS2589);
+          // args are typed by hand below, so widen the schema here.
+          inputSchema: def.inputSchema as any,
+        },
+        async (args: Record<string, unknown>): Promise<CallToolResult> => {
           const response = await this.mcpService.handleRequest(
             { method: def.name, params: args, id: 'mcp' },
             user,

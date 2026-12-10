@@ -15,7 +15,8 @@ module.exports = {
   coverageDirectory: './coverage',
   testEnvironment: 'node',
   moduleNameMapper: {
-    '^@prisma/client$':
-      '<rootDir>/../../node_modules/.pnpm/@prisma+client@6.19.3_prisma@6.19.3_typescript@5.4.5__typescript@5.4.5/node_modules/@prisma/client',
+    // Point at the workspace symlink, not a hashed .pnpm path: those encode the
+    // peer TypeScript version and silently rot when it changes.
+    '^@prisma/client$': '<rootDir>/node_modules/@prisma/client',
   },
 };

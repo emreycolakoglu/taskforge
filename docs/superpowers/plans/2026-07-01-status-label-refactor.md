@@ -1696,7 +1696,7 @@ In `apps/web/src/components/board-column.tsx`:
 - `import type { List } from '@/types'` → `import type { Status } from '@/types'`.
 - `interface BoardColumnProps { list: List; ... onDeleteList: () => void; onEditList: () => void; ... }` → `{ status: Status; ... onDeleteStatus: () => void; onEditStatus: () => void; ... }`.
 - Destructure `status, onDeleteStatus, onEditStatus` instead of `list, onDeleteList, onEditList`.
-- `list.color` → `status.color`; `list.name` → `status.name`; `aria-label={\`Open ${list.name} menu\`}` → `aria-label={\`Open ${status.name} menu\`}`.
+- `list.color` → `status.color`; `list.name` → `status.name`; `aria-label={\`Open ${list.name} menu\`}`→`aria-label={\`Open ${status.name} menu\`}`.
 - Menu items: `onClick={onEditList}` → `onClick={onEditStatus}`; text "Edit list" → "Edit status"; `onClick={onDeleteList}` → `onClick={onDeleteStatus}`; "Delete list" → "Delete status".
 
 - [ ] **Step 3: Update `kanban-board.tsx`**
