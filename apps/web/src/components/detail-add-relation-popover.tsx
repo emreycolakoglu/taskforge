@@ -13,17 +13,30 @@ interface DetailAddRelationPopoverProps {
   boardTasks: Task[];
   excludeIds: Set<string>;
   onAdd: (id: string) => void;
+  /** Controlled open state, for the M B / M R shortcut entry points. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 export function DetailAddRelationPopover({
   boardTasks,
   excludeIds,
   onAdd,
+  open,
+  onOpenChange,
 }: DetailAddRelationPopoverProps) {
   const tasks = useMemo(
     () => boardTasks.filter((t) => !excludeIds.has(t.id)),
     [boardTasks, excludeIds],
   );
 
-  return <TaskPickerPopover tasks={tasks} onSelect={onAdd} triggerLabel="Add…" />;
+  return (
+    <TaskPickerPopover
+      tasks={tasks}
+      onSelect={onAdd}
+      triggerLabel="Add…"
+      open={open}
+      onOpenChange={onOpenChange}
+    />
+  );
 }

@@ -52,6 +52,14 @@ const SECTIONS: ShortcutSection[] = [
       { keys: ['B'], label: 'Toggle board / list view' },
     ],
   },
+  {
+    title: 'Task detail',
+    rows: [
+      { keys: ['S'], label: 'Subscribe / unsubscribe' },
+      { keys: ['M', 'B'], label: 'Mark as blocked by…' },
+      { keys: ['M', 'R'], label: 'Add related issue…' },
+    ],
+  },
 ];
 
 export function ShortcutHelpDialog({ open, onOpenChange }: ShortcutHelpDialogProps) {

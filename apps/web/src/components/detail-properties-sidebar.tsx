@@ -12,6 +12,7 @@
 
 import { ScrollArea } from '@/components/ui/scroll-area';
 import type { Board, ProjectMeta, RelationType, Task, TaskRelations } from '@/types';
+import type { RelationPickerTarget } from '@/lib/task-commands';
 import type { AssigneeOption } from './detail-assignee-select';
 import { Calendar, X } from 'lucide-react';
 import { DetailAssigneeSelect } from './detail-assignee-select';
@@ -26,6 +27,7 @@ import { DetailAddParentPopover } from './detail-add-parent-popover';
 import { LabelManager } from './label-manager';
 import { LabelPill } from './label-pill';
 import { DetailRelations } from './detail-relations';
+import { SubscribeButton } from './subscribe-button';
 
 interface DetailPropertiesSidebarProps {
   task: Task;
@@ -41,6 +43,12 @@ interface DetailPropertiesSidebarProps {
   onNavigate: (id: string) => void;
   onScrollTo: (anchor: string) => void;
   formatTimestamp: (ts: string) => string;
+  /** Visible subscription control; state/mutation owned by TaskDetailView. */
+  subscription?: { subscribed: boolean; loading?: boolean; pending?: boolean };
+  onToggleSubscription?: () => void;
+  /** M B / M R requested one of the relation pickers to open. */
+  relationPickerRequest?: RelationPickerTarget | null;
+  onRelationPickerChange?: (target: RelationPickerTarget | null) => void;
 }
 
 export function DetailPropertiesSidebar({
@@ -56,6 +64,10 @@ export function DetailPropertiesSidebar({
   onNavigate,
   onScrollTo,
   formatTimestamp,
+  subscription,
+  onToggleSubscription,
+  relationPickerRequest,
+  onRelationPickerChange,
 }: DetailPropertiesSidebarProps) {
   const taskLabels = task.taskLabels ?? task.labels ?? [];
 
@@ -149,6 +161,24 @@ export function DetailPropertiesSidebar({
             )}
           </DetailGroup>
 
+          {/* TFG-36 — visible subscription control so the `S` shortcut has a
+              real target on the page (the previous SubscribeButton was
+              unmounted dead code). State and the mutation live in
+              TaskDetailView, shared with the shortcut. */}
+          {onToggleSubscription && (
+            <DetailGroup>
+              <DetailGroupTitle>Notifications</DetailGroupTitle>
+              <div className="px-2">
+                <SubscribeButton
+                  subscribed={subscription?.subscribed ?? false}
+                  loading={subscription?.loading}
+                  pending={subscription?.pending}
+                  onToggle={onToggleSubscription}
+                />
+              </div>
+            </DetailGroup>
+          )}
+
           {/* Group 2 — Labels */}
           <DetailGroup>
             <DetailGroupTitle>Labels</DetailGroupTitle>
@@ -175,6 +205,8 @@ export function DetailPropertiesSidebar({
               onRemove={onRemoveRelation}
               onNavigate={onNavigate}
               listType="blocks-target"
+              openPicker={relationPickerRequest === 'blocked-by'}
+              onPickerOpenChange={(open) => onRelationPickerChange?.(open ? 'blocked-by' : null)}
             />
           </DetailGroup>
 
@@ -205,6 +237,8 @@ export function DetailPropertiesSidebar({
               onRemove={onRemoveRelation}
               onNavigate={onNavigate}
               listType="related_to"
+              openPicker={relationPickerRequest === 'related'}
+              onPickerOpenChange={(open) => onRelationPickerChange?.(open ? 'related' : null)}
             />
           </DetailGroup>
 

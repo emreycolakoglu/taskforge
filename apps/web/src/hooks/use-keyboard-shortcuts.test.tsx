@@ -15,7 +15,12 @@ vi.mock('@/lib/board-commands', () => ({
   dispatchBoardCommand: vi.fn(),
 }));
 
+vi.mock('@/lib/task-commands', () => ({
+  dispatchTaskCommand: vi.fn(),
+}));
+
 import { dispatchBoardCommand } from '@/lib/board-commands';
+import { dispatchTaskCommand } from '@/lib/task-commands';
 
 function LocationProbe() {
   const location = useLocation();
@@ -185,5 +190,66 @@ describe('useKeyboardShortcuts', () => {
     fireEvent.keyDown(document, { key: 'b', ctrlKey: true });
 
     expect(dispatchBoardCommand).not.toHaveBeenCalled();
+  });
+
+  it('toggles the subscription with S on a task detail', () => {
+    renderHarness({ route: '/board/b1/task/t1' });
+
+    fireEvent.keyDown(document, { key: 's' });
+
+    expect(dispatchTaskCommand).toHaveBeenCalledWith({ type: 'toggle-subscribe' });
+  });
+
+  it('does not bind Shift+S (dropped as redundant)', () => {
+    renderHarness({ route: '/board/b1/task/t1' });
+
+    fireEvent.keyDown(document, { key: 'S', shiftKey: true });
+
+    expect(dispatchTaskCommand).not.toHaveBeenCalled();
+  });
+
+  it('opens the blocked-by picker with M then B', () => {
+    renderHarness({ route: '/board/b1/task/t1' });
+
+    fireEvent.keyDown(document, { key: 'm' });
+    fireEvent.keyDown(document, { key: 'b' });
+
+    expect(dispatchTaskCommand).toHaveBeenCalledWith({
+      type: 'open-relation-picker',
+      target: 'blocked-by',
+    });
+  });
+
+  it('opens the related picker with M then R', () => {
+    renderHarness({ route: '/board/b1/task/t1' });
+
+    fireEvent.keyDown(document, { key: 'm' });
+    fireEvent.keyDown(document, { key: 'r' });
+
+    expect(dispatchTaskCommand).toHaveBeenCalledWith({
+      type: 'open-relation-picker',
+      target: 'related',
+    });
+  });
+
+  it('stays inert for S while typing', () => {
+    renderHarness({ route: '/board/b1/task/t1' });
+
+    fireEvent.keyDown(screen.getByLabelText('Description'), { key: 's' });
+
+    expect(dispatchTaskCommand).not.toHaveBeenCalled();
+  });
+
+  it('stays inert for S while another dialog is open', () => {
+    renderHarness({ route: '/board/b1/task/t1' });
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('data-state', 'open');
+    document.body.appendChild(dialog);
+
+    fireEvent.keyDown(document, { key: 's' });
+
+    expect(dispatchTaskCommand).not.toHaveBeenCalled();
+    dialog.remove();
   });
 });

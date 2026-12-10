@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { dispatchBoardCommand } from '@/lib/board-commands';
+import { dispatchTaskCommand } from '@/lib/task-commands';
 import { isCoarsePointer, isTypingTarget } from '@/lib/keyboard';
 
 interface KeyboardShortcutOptions {
@@ -27,11 +28,13 @@ const SEQUENCE_TIMEOUT_MS = 1500;
  *   ⌘/Ctrl+K  toggle palette        /  open palette
  *   ?         shortcut help          G then B / T / I  go to boards / tasks / inbox
  *   N         new issue (board)     F  focus filters (board)   B  board/list (board)
+ *   S         subscribe toggle      M then B / R  blocked-by / related picker
  *
- * Guards, in order: modifier-only shortcuts, open modals, touch-first devices,
- * typing targets (input / textarea / select / contenteditable / ARIA textbox),
- * auto-repeat, and unhandled events. The `G` prefix is a two-key sequence with
- * a 1.5s window; any other key cancels it instead of firing.
+ * Guards, in order: modifier-only shortcuts, open modals (state or any Radix
+ * dialog already in the DOM), touch-first devices, typing targets (input /
+ * textarea / select / contenteditable / ARIA textbox), auto-repeat, and
+ * unhandled events. The `G` and `M` prefixes are two-key sequences with a 1.5s
+ * window; any other key cancels them instead of firing.
  */
 export function useKeyboardShortcuts({
   onOpenPalette,
@@ -53,7 +56,7 @@ export function useKeyboardShortcuts({
   modalRef.current = modalOpen;
 
   useEffect(() => {
-    let pending: 'g' | null = null;
+    let pending: 'g' | 'm' | null = null;
     let timer: number | undefined;
 
     const clearPending = () => {
@@ -78,6 +81,10 @@ export function useKeyboardShortcuts({
       if (event.repeat) return;
       if (isCoarsePointer()) return;
       if (isTypingTarget(event.target)) return;
+      // A Radix dialog may be open without the deck knowing about it (the
+      // create-issue dialog, a properties Sheet, a relation picker). Plain
+      // letters must not act behind a modal.
+      if (document.querySelector('[role="dialog"][data-state="open"]')) return;
 
       const key = event.key;
 
@@ -91,8 +98,27 @@ export function useKeyboardShortcuts({
         return;
       }
 
+      if (pending === 'm') {
+        clearPending();
+        const lowered = key.toLowerCase();
+        if (lowered === 'b') {
+          event.preventDefault();
+          dispatchTaskCommand({ type: 'open-relation-picker', target: 'blocked-by' });
+        } else if (lowered === 'r') {
+          event.preventDefault();
+          dispatchTaskCommand({ type: 'open-relation-picker', target: 'related' });
+        }
+        return;
+      }
+
       if (key === 'g') {
         pending = 'g';
+        timer = window.setTimeout(clearPending, SEQUENCE_TIMEOUT_MS);
+        return;
+      }
+
+      if (key === 'm') {
+        pending = 'm';
         timer = window.setTimeout(clearPending, SEQUENCE_TIMEOUT_MS);
         return;
       }
@@ -106,6 +132,14 @@ export function useKeyboardShortcuts({
       if (key === '?') {
         event.preventDefault();
         helpRef.current();
+        return;
+      }
+
+      // Task-detail shortcuts dispatch to whichever TaskDetailView is mounted
+      // (full page or inbox pane). Shift+S is deliberately not bound.
+      if (key.toLowerCase() === 's' && !event.shiftKey) {
+        event.preventDefault();
+        dispatchTaskCommand({ type: 'toggle-subscribe' });
         return;
       }
 

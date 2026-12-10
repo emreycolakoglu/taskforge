@@ -1,6 +1,22 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render } from '@testing-library/react';
+import { render, act } from '@testing-library/react';
 import { TaskDetailView } from './task-detail-view';
+import { dispatchTaskCommand } from '@/lib/task-commands';
+
+const mocks = vi.hoisted(() => ({
+  subscribeMutate: vi.fn(),
+  unsubscribeMutate: vi.fn(),
+  subscription: { current: { subscribed: false } as { subscribed: boolean } | undefined },
+}));
+
+vi.mock('@/hooks/use-subscriptions', () => ({
+  useSubscription: () => ({
+    data: mocks.subscription.current,
+    isLoading: mocks.subscription.current === undefined,
+  }),
+  useSubscribe: () => ({ mutate: mocks.subscribeMutate, isPending: false }),
+  useUnsubscribe: () => ({ mutate: mocks.unsubscribeMutate, isPending: false }),
+}));
 
 const mockUseSocket = vi.hoisted(() => vi.fn(() => ({ on: vi.fn() })));
 const mockUseUsers = vi.hoisted(() => vi.fn(() => ({ data: [] })));
@@ -116,6 +132,7 @@ vi.mock('@/components/detail-properties-sidebar', () => ({
 describe('TaskDetailView', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.subscription.current = { subscribed: false };
     mockUseUsers.mockReturnValue({ data: [] } as never);
     mockUseUserDirectory.mockReturnValue({ data: [] } as never);
   });
@@ -342,5 +359,57 @@ describe('TaskDetailView', () => {
       taskId: 'task-1',
       file: failed,
     });
+  });
+
+  it('hands the sidebar a visible subscription control backed by one shared mutation', () => {
+    render(<TaskDetailView taskId="task-1" boardId="board-1" />);
+
+    const props = mockDetailPropertiesSidebar.mock.calls.at(-1)?.[0] as {
+      subscription: { subscribed: boolean; loading: boolean; pending: boolean };
+      onToggleSubscription: () => void;
+    };
+
+    expect(props.subscription).toEqual({ subscribed: false, loading: false, pending: false });
+
+    props.onToggleSubscription();
+    expect(mocks.subscribeMutate).toHaveBeenCalledWith('task-1');
+  });
+
+  it('unsubscribes from the same control when already subscribed', () => {
+    mocks.subscription.current = { subscribed: true };
+    render(<TaskDetailView taskId="task-1" boardId="board-1" />);
+
+    const props = mockDetailPropertiesSidebar.mock.calls.at(-1)?.[0] as {
+      onToggleSubscription: () => void;
+    };
+    props.onToggleSubscription();
+
+    expect(mocks.unsubscribeMutate).toHaveBeenCalledWith('task-1');
+    expect(mocks.subscribeMutate).not.toHaveBeenCalled();
+  });
+
+  it('toggles the subscription when the S task command arrives', () => {
+    render(<TaskDetailView taskId="task-1" boardId="board-1" />);
+
+    act(() => dispatchTaskCommand({ type: 'toggle-subscribe' }));
+
+    expect(mocks.subscribeMutate).toHaveBeenCalledWith('task-1');
+  });
+
+  it('opens the pre-set blocked-by picker on command and clears it when closed', () => {
+    render(<TaskDetailView taskId="task-1" boardId="board-1" />);
+
+    act(() => dispatchTaskCommand({ type: 'open-relation-picker', target: 'blocked-by' }));
+    let props = mockDetailPropertiesSidebar.mock.calls.at(-1)?.[0] as {
+      relationPickerRequest: string | null;
+      onRelationPickerChange?: (target: string | null) => void;
+    };
+    expect(props.relationPickerRequest).toBe('blocked-by');
+
+    act(() => props.onRelationPickerChange?.(null));
+    props = mockDetailPropertiesSidebar.mock.calls.at(-1)?.[0] as {
+      relationPickerRequest: string | null;
+    };
+    expect(props.relationPickerRequest).toBeNull();
   });
 });

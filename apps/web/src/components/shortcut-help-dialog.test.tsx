@@ -16,10 +16,13 @@ describe('ShortcutHelpDialog', () => {
     expect(screen.getByRole('heading', { name: 'General' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Navigation' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Board' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Task detail' })).toBeInTheDocument();
 
     expect(screen.getAllByText('Open command palette')).toHaveLength(2);
     expect(screen.getByText('Go to boards')).toBeInTheDocument();
     expect(screen.getByText('Toggle board / list view')).toBeInTheDocument();
+    expect(screen.getByText('Subscribe / unsubscribe')).toBeInTheDocument();
+    expect(screen.getByText('Mark as blocked by…')).toBeInTheDocument();
   });
 
   it('does not render while closed', () => {

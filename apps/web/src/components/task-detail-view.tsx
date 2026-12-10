@@ -9,10 +9,11 @@
  * optional onNavigateTask for parent/sub-task links.
  */
 
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { toast } from 'sonner';
 import { useTask, useUpdateTask, useTasksByBoard, useCreateTask } from '@/hooks/use-tasks';
 import { useTaskRelations, useCreateRelation, useRemoveRelation } from '@/hooks/use-relations';
+import { useSubscription, useSubscribe, useUnsubscribe } from '@/hooks/use-subscriptions';
 import { useBoardFull } from '@/hooks/use-boards';
 import {
   useComments,
@@ -37,6 +38,7 @@ import { DetailComments } from '@/components/detail-comments';
 import { DetailPropertiesSidebar } from '@/components/detail-properties-sidebar';
 import { AttachmentSection } from '@/components/attachment-section';
 import { useUploadAttachment } from '@/hooks/use-attachments';
+import { useTaskCommand, type RelationPickerTarget } from '@/lib/task-commands';
 import type { RelationType, Task } from '@/types';
 
 interface TaskDetailViewProps {
@@ -82,6 +84,13 @@ export function TaskDetailView({
   const { data: relations } = useTaskRelations(taskId);
   const createRelation = useCreateRelation();
   const removeRelation = useRemoveRelation();
+
+  // TFG-36 — subscription lives here so the sidebar button and the `S`
+  // shortcut share one mutation; the relation picker opens on command.
+  const { data: subscription, isLoading: subscriptionLoading } = useSubscription(taskId);
+  const subscribe = useSubscribe();
+  const unsubscribe = useUnsubscribe();
+  const [relationPicker, setRelationPicker] = useState<RelationPickerTarget | null>(null);
 
   const uploadFiles = useCallback(
     async (commentId: string, files: File[], taskId: string) => {
@@ -196,6 +205,26 @@ export function TaskDetailView({
     [task, boardId, removeRelation],
   );
 
+  const subscribed = subscription?.subscribed ?? false;
+  const subscriptionPending = subscribe.isPending || unsubscribe.isPending;
+
+  const toggleSubscription = useCallback(() => {
+    if (subscriptionLoading) return;
+    if (subscribed) unsubscribe.mutate(taskId);
+    else subscribe.mutate(taskId);
+  }, [subscriptionLoading, subscribed, subscribe, unsubscribe, taskId]);
+
+  useTaskCommand((command) => {
+    if (command.type === 'toggle-subscribe') {
+      toggleSubscription();
+      return;
+    }
+    // On a phone/tablet with a hardware keyboard the sidebar lives in a Sheet;
+    // open it so the pre-set picker is actually visible.
+    onPropertiesSheetOpenChange?.(true);
+    setRelationPicker(command.target);
+  });
+
   const handleScrollTo = useCallback((anchor: string) => {
     document.getElementById(anchor)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, []);
@@ -233,6 +262,14 @@ export function TaskDetailView({
       onNavigate={navigateToTask}
       onScrollTo={handleScrollTo}
       formatTimestamp={formatTimestamp}
+      subscription={{
+        subscribed,
+        loading: subscriptionLoading,
+        pending: subscriptionPending,
+      }}
+      onToggleSubscription={toggleSubscription}
+      relationPickerRequest={relationPicker}
+      onRelationPickerChange={setRelationPicker}
     />
   );
 

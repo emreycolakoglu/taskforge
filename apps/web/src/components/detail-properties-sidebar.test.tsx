@@ -40,7 +40,12 @@ function makeTask(overrides: Partial<Task> = {}): Task {
 const noop = () => {};
 const formatTimestamp = () => '';
 
-function renderSidebar(task: Task, boardTasks: Task[] = [], onUpdate = noop) {
+function renderSidebar(
+  task: Task,
+  boardTasks: Task[] = [],
+  onUpdate = noop,
+  overrides: Partial<Parameters<typeof DetailPropertiesSidebar>[0]> = {},
+) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -58,10 +63,71 @@ function renderSidebar(task: Task, boardTasks: Task[] = [], onUpdate = noop) {
         onNavigate={noop}
         onScrollTo={noop}
         formatTimestamp={formatTimestamp}
+        {...overrides}
       />
     </QueryClientProvider>,
   );
 }
+
+describe('DetailPropertiesSidebar — task shortcut affordances (TFG-36)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  function addPickerProps() {
+    return (mockTaskPickerPopover.mock.calls as Array<[Record<string, unknown>]>)
+      .map(([props]) => props)
+      .filter((props) => props.triggerLabel === 'Add…');
+  }
+
+  it('mounts a visible subscription control wired to the shared toggle', () => {
+    const onToggleSubscription = vi.fn();
+    renderSidebar(makeTask(), [], noop, {
+      subscription: { subscribed: false, loading: false, pending: false },
+      onToggleSubscription,
+    });
+
+    expect(screen.getByText('Notifications')).toBeInTheDocument();
+    const toggle = screen.getByRole('button', { name: /subscribe/i });
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(toggle);
+    expect(onToggleSubscription).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens only the Blocked By picker for the blocked-by request', () => {
+    renderSidebar(makeTask(), [makeTask({ id: 'task-2', taskNumber: 'TFG-2' })], noop, {
+      relationPickerRequest: 'blocked-by',
+      onRelationPickerChange: noop,
+    });
+
+    // Add… pickers render in group order: Blocked By, Blocking, Related,
+    // Duplicate of, Duplicates. Only the two shortcut-addressable groups are
+    // controlled; the others omit `open` entirely.
+    expect(addPickerProps().map((props) => props.open)).toEqual([
+      true,
+      undefined,
+      false,
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it('opens only the Related picker for the related request', () => {
+    renderSidebar(makeTask(), [makeTask({ id: 'task-2', taskNumber: 'TFG-2' })], noop, {
+      relationPickerRequest: 'related',
+      onRelationPickerChange: noop,
+    });
+
+    expect(addPickerProps().map((props) => props.open)).toEqual([
+      false,
+      undefined,
+      true,
+      undefined,
+      undefined,
+    ]);
+  });
+});
 
 describe('DetailPropertiesSidebar — Set parent (TFG-58)', () => {
   beforeEach(() => {

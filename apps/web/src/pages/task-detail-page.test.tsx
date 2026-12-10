@@ -141,6 +141,12 @@ vi.mock('@/hooks/use-documents', () => ({
   useCreateDocument: () => ({ mutateAsync: vi.fn() }),
 }));
 
+vi.mock('@/hooks/use-subscriptions', () => ({
+  useSubscription: () => ({ data: { subscribed: false }, isLoading: false }),
+  useSubscribe: () => ({ mutate: vi.fn(), isPending: false }),
+  useUnsubscribe: () => ({ mutate: vi.fn(), isPending: false }),
+}));
+
 function renderPage(route = '/board/board-1/task/task-1') {
   const queryClient = new QueryClient();
   return render(

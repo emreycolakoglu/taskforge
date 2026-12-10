@@ -25,6 +25,13 @@ interface TaskPickerPopoverProps {
   onSelect: (id: string) => void;
   triggerLabel: string;
   placeholder?: string;
+  /**
+   * Controlled open state for callers that open the picker from outside (the
+   * `M B` / `M R` shortcuts on the task detail page). Omit for the normal
+   * click-to-open behaviour.
+   */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 export function TaskPickerPopover({
@@ -32,8 +39,17 @@ export function TaskPickerPopover({
   onSelect,
   triggerLabel,
   placeholder = 'Search tasks…',
+  open: controlledOpen,
+  onOpenChange,
 }: TaskPickerPopoverProps) {
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const isControlled = controlledOpen !== undefined;
+  const open = isControlled ? controlledOpen : internalOpen;
+
+  const setOpen = (next: boolean) => {
+    if (!isControlled) setInternalOpen(next);
+    onOpenChange?.(next);
+  };
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -49,7 +65,7 @@ export function TaskPickerPopover({
       </PopoverTrigger>
       <PopoverContent align="start" className="w-64 p-0">
         <Command>
-          <CommandInput placeholder={placeholder} />
+          <CommandInput placeholder={placeholder} autoFocus />
           <CommandList>
             <CommandEmpty>No tasks found</CommandEmpty>
             {tasks.map((t) => (

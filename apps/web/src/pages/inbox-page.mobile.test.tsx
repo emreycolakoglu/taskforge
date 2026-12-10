@@ -35,6 +35,12 @@ vi.mock('@/hooks/use-relations', () => ({
   useRemoveRelation: () => ({ mutate: vi.fn() }),
 }));
 
+vi.mock('@/hooks/use-subscriptions', () => ({
+  useSubscription: () => ({ data: { subscribed: false }, isLoading: false }),
+  useSubscribe: () => ({ mutate: vi.fn(), isPending: false }),
+  useUnsubscribe: () => ({ mutate: vi.fn(), isPending: false }),
+}));
+
 vi.mock('@/hooks/use-boards', () => ({
   useBoardFull: () => ({ data: undefined }),
 }));

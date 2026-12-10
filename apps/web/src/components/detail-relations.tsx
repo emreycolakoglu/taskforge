@@ -22,6 +22,9 @@ interface DetailRelationsProps {
   onNavigate: (id: string) => void;
   listType:
     'related_to' | 'blocks-source' | 'blocks-target' | 'duplicate-source' | 'duplicate-target';
+  /** Controlled picker open state (M B / M R shortcuts). */
+  openPicker?: boolean;
+  onPickerOpenChange?: (open: boolean) => void;
 }
 
 export function DetailRelations({
@@ -33,6 +36,8 @@ export function DetailRelations({
   onRemove,
   onNavigate,
   listType,
+  openPicker,
+  onPickerOpenChange,
 }: DetailRelationsProps) {
   const existingIds = new Set(relations?.map((e) => e.task.id));
   const excludeIds = new Set([taskId, ...existingIds]);
@@ -63,6 +68,8 @@ export function DetailRelations({
         <DetailAddRelationPopover
           boardTasks={boardTasks}
           excludeIds={excludeIds}
+          open={openPicker}
+          onOpenChange={onPickerOpenChange}
           onAdd={(id) => {
             if (listType === 'related_to') {
               onAdd(id, 'related_to');
