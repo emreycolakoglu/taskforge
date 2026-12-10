@@ -2,7 +2,7 @@
 # Single container: NestJS API (REST + MCP + WebSocket) + React SPA + SQLite
 
 # ─── Stage 1: Install pnpm ───
-FROM node:23-alpine AS base
+FROM node:24-alpine AS base
 RUN corepack enable && corepack prepare pnpm@10.12.1 --activate
 
 # ─── Stage 2: Dependencies ───
@@ -24,7 +24,7 @@ RUN pnpm --filter @taskforge/api exec prisma generate
 RUN pnpm build
 
 # ─── Stage 4: Production ───
-FROM node:23-alpine AS runner
+FROM node:24-alpine AS runner
 WORKDIR /app
 
 # Install pnpm in runner

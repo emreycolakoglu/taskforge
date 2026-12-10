@@ -111,7 +111,7 @@ Board
 
 ### Prerequisites
 
-- **Node.js** >= 20
+- **Node.js** >= 24 (LTS)
 - **pnpm** >= 10 (install with `corepack enable && corepack prepare pnpm@10.12.1 --activate`)
 
 ### Docker (fastest)
@@ -656,7 +656,7 @@ docker build -t taskforge .
 
 The Dockerfile uses multi-stage builds:
 
-1. **base** — Node 23 Alpine + pnpm
+1. **base** — Node 24 Alpine + pnpm
 2. **deps** — Install all dependencies
 3. **builder** — Generate Prisma client, build API and SPA
 4. **runner** — Minimal production image with SQLite persistence at `/data`
