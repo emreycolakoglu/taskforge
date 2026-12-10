@@ -30,4 +30,33 @@ describe('ShortcutHelpDialog', () => {
 
     expect(screen.queryByText('Keyboard shortcuts')).not.toBeInTheDocument();
   });
+
+  it('shows Ctrl+K on Windows instead of ⌘K', () => {
+    withPlatform('Win32', () => {
+      render(<ShortcutHelpDialog open onOpenChange={vi.fn()} />);
+
+      expect(screen.getByText('Ctrl')).toBeInTheDocument();
+      expect(screen.queryByText('⌘')).not.toBeInTheDocument();
+    });
+  });
+
+  it('shows ⌘K on Apple hardware', () => {
+    withPlatform('MacIntel', () => {
+      render(<ShortcutHelpDialog open onOpenChange={vi.fn()} />);
+
+      expect(screen.getByText('⌘')).toBeInTheDocument();
+      expect(screen.queryByText('Ctrl')).not.toBeInTheDocument();
+    });
+  });
 });
+
+function withPlatform(platform: string, run: () => void) {
+  const own = Object.getOwnPropertyDescriptor(window.navigator, 'platform');
+  Object.defineProperty(window.navigator, 'platform', { configurable: true, value: platform });
+  try {
+    run();
+  } finally {
+    if (own) Object.defineProperty(window.navigator, 'platform', own);
+    else delete (window.navigator as { platform?: string }).platform;
+  }
+}

@@ -32,18 +32,29 @@ function Harness({
   modalOpen = false,
   onOpenPalette = vi.fn(),
   onOpenHelp = vi.fn(),
+  onCloseModal = vi.fn(),
 }: {
   route?: string;
   modalOpen?: boolean;
   onOpenPalette?: () => void;
   onOpenHelp?: () => void;
+  onCloseModal?: () => void;
 }) {
-  useKeyboardShortcuts({ onOpenPalette, onOpenHelp, modalOpen });
+  useKeyboardShortcuts({ onOpenPalette, onOpenHelp, modalOpen, onCloseModal });
   return (
     <div>
       <input aria-label="Title" />
       <textarea aria-label="Description" />
       <div aria-label="Rich text" contentEditable suppressContentEditableWarning tabIndex={0} />
+      {/* Mimics cmdk's vim bindings: Ctrl+K is consumed here before it can
+          bubble to the document. */}
+      <input
+        aria-label="Guarded"
+        onKeyDown={(event) => {
+          if (event.ctrlKey && event.key.toLowerCase() === 'k') event.preventDefault();
+          if (event.key === 'Escape') event.preventDefault();
+        }}
+      />
       <LocationProbe />
     </div>
   );
@@ -106,6 +117,35 @@ describe('useKeyboardShortcuts', () => {
     fireEvent.keyDown(document, { key: '/' });
 
     expect(onOpenPalette).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens the palette on Ctrl+K with no metaKey even when an inner input consumed it', () => {
+    const onOpenPalette = vi.fn();
+    renderHarness({ onOpenPalette });
+
+    fireEvent.keyDown(screen.getByLabelText('Guarded'), { key: 'k', ctrlKey: true });
+
+    // Capture runs before the input's React handler; a bubble-only listener
+    // would see defaultPrevented and never open the palette.
+    expect(onOpenPalette).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes an open overlay on Escape even when an inner handler prevented it', () => {
+    const onCloseModal = vi.fn();
+    renderHarness({ modalOpen: true, onCloseModal });
+
+    fireEvent.keyDown(screen.getByLabelText('Guarded'), { key: 'Escape' });
+
+    expect(onCloseModal).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves Escape alone when no overlay is open (popovers own their Esc)', () => {
+    const onCloseModal = vi.fn();
+    renderHarness({ modalOpen: false, onCloseModal });
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    expect(onCloseModal).not.toHaveBeenCalled();
   });
 
   it('opens help with ?', () => {

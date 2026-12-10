@@ -11,6 +11,8 @@ interface KeyboardShortcutOptions {
   onOpenHelp: () => void;
   /** While a modal owns the screen, plain-key shortcuts stay inert. */
   modalOpen?: boolean;
+  /** Closes the open palette/help overlay on Escape. */
+  onCloseModal?: () => void;
 }
 
 const GO_TO_ROUTES: Record<string, string> = {
@@ -30,16 +32,25 @@ const SEQUENCE_TIMEOUT_MS = 1500;
  *   N         new issue (board)     F  focus filters (board)   B  board/list (board)
  *   S         subscribe toggle      M then B / R  blocked-by / related picker
  *
- * Guards, in order: modifier-only shortcuts, open modals (state or any Radix
- * dialog already in the DOM), touch-first devices, typing targets (input /
- * textarea / select / contenteditable / ARIA textbox), auto-repeat, and
- * unhandled events. The `G` and `M` prefixes are two-key sequences with a 1.5s
- * window; any other key cancels them instead of firing.
+ * Guards, in order: open modals (state or any Radix dialog already in the
+ * DOM), touch-first devices, typing targets (input / textarea / select /
+ * contenteditable / ARIA textbox), auto-repeat, and unhandled events. The `G`
+ * and `M` prefixes are two-key sequences with a 1.5s window; any other key
+ * cancels them instead of firing.
+ *
+ * Two listeners, on purpose:
+ *  - capture — Cmd/Ctrl+K and Escape-while-a-modal-is-open. These must win
+ *    before inner handlers: cmdk inputs bind Ctrl+K to "select previous" and
+ *    call preventDefault, which used to swallow the palette shortcut; Radix's
+ *    Escape lives per DismissableLayer stack and must not be the only owner.
+ *  - bubble — the plain-key layer. It runs after inner widgets so an already
+ *    handled key stays handled.
  */
 export function useKeyboardShortcuts({
   onOpenPalette,
   onOpenHelp,
   modalOpen = false,
+  onCloseModal,
 }: KeyboardShortcutOptions): void {
   const navigate = useNavigate();
   const location = useLocation();
@@ -55,6 +66,9 @@ export function useKeyboardShortcuts({
   const modalRef = useRef(modalOpen);
   modalRef.current = modalOpen;
 
+  const closeModalRef = useRef(onCloseModal);
+  closeModalRef.current = onCloseModal;
+
   useEffect(() => {
     let pending: 'g' | 'm' | null = null;
     let timer: number | undefined;
@@ -65,17 +79,25 @@ export function useKeyboardShortcuts({
       timer = undefined;
     };
 
-    const down = (event: KeyboardEvent) => {
-      if (event.defaultPrevented) return;
+    // Capture phase: must beat cmdk's Ctrl+K vim binding and Radix's Escape.
+    const capture = (event: KeyboardEvent) => {
+      if (event.repeat) return;
 
-      // Cmd/Ctrl+K works from anywhere, including palette inputs, so it can
-      // also close the palette the way it opened it.
       if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'k') {
         event.preventDefault();
         paletteRef.current();
         return;
       }
 
+      if (event.key === 'Escape' && modalRef.current) {
+        event.preventDefault();
+        closeModalRef.current?.();
+      }
+    };
+
+    // Bubble phase: plain-key shortcuts only after inner widgets declined them.
+    const down = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       if (modalRef.current) return;
       if (event.repeat) return;
@@ -163,8 +185,10 @@ export function useKeyboardShortcuts({
       }
     };
 
+    document.addEventListener('keydown', capture, true);
     document.addEventListener('keydown', down);
     return () => {
+      document.removeEventListener('keydown', capture, true);
       document.removeEventListener('keydown', down);
       clearPending();
     };

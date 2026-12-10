@@ -33,3 +33,27 @@ export function isCoarsePointer(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
   return window.matchMedia('(pointer: coarse)').matches;
 }
+
+/**
+ * True on Apple platforms, where the command key is written ⌘. Used only for
+ * rendering shortcut hints: the handler accepts Meta+K everywhere and Ctrl+K
+ * everywhere, so a wrong label never changes what works.
+ */
+export function isApplePlatform(
+  nav:
+    | { platform?: string; userAgent?: string; userAgentData?: { platform?: string } }
+    | undefined = typeof navigator !== 'undefined' ? navigator : undefined,
+): boolean {
+  if (!nav) return false;
+  const platform = nav.userAgentData?.platform || nav.platform || '';
+  if (platform) return /mac|iphone|ipad|ipod/i.test(platform);
+  return /mac os x|iphone|ipad|ipod/i.test(nav.userAgent ?? '');
+}
+
+/**
+ * The platform's modifier key as humans write it: ⌘ on Apple hardware, Ctrl
+ * everywhere else (Windows, Linux, ChromeOS).
+ */
+export function modifierKeyLabel(nav: Parameters<typeof isApplePlatform>[0] = undefined): string {
+  return isApplePlatform(nav) ? '⌘' : 'Ctrl';
+}

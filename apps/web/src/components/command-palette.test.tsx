@@ -150,6 +150,25 @@ describe('CommandPalette — open, search, select', () => {
     renderPalette('/board/b1');
     expect(screen.getByRole('option', { name: /new issue in taskforge/i })).toBeInTheDocument();
   });
+
+  it('shows Ctrl+K in the footer on non-Apple platforms', () => {
+    withPlatform('Win32', () => {
+      renderPalette();
+
+      expect(screen.getByText('Ctrl')).toBeInTheDocument();
+      expect(screen.getByText('toggle')).toBeInTheDocument();
+      expect(screen.queryByText('⌘')).not.toBeInTheDocument();
+    });
+  });
+
+  it('shows ⌘K in the footer on Apple hardware', () => {
+    withPlatform('MacIntel', () => {
+      renderPalette();
+
+      expect(screen.getByText('⌘')).toBeInTheDocument();
+      expect(screen.queryByText('Ctrl')).not.toBeInTheDocument();
+    });
+  });
 });
 
 describe('CommandPalette — auth filtering', () => {
@@ -172,3 +191,14 @@ describe('CommandPalette — auth filtering', () => {
     expect(screen.getByTestId('location')).toHaveTextContent('/login');
   });
 });
+
+function withPlatform(platform: string, run: () => void) {
+  const own = Object.getOwnPropertyDescriptor(window.navigator, 'platform');
+  Object.defineProperty(window.navigator, 'platform', { configurable: true, value: platform });
+  try {
+    run();
+  } finally {
+    if (own) Object.defineProperty(window.navigator, 'platform', own);
+    else delete (window.navigator as { platform?: string }).platform;
+  }
+}

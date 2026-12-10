@@ -6,6 +6,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Kbd } from '@/components/kbd';
+import { modifierKeyLabel } from '@/lib/keyboard';
 
 interface ShortcutHelpDialogProps {
   open: boolean;
@@ -26,12 +27,14 @@ interface ShortcutSection {
  * Shortcut reference — what the app actually binds, nothing aspirational.
  * Any shortcut that does not work is worse than an unlisted one, so this list
  * is kept in sync with `useKeyboardShortcuts` and the command deck.
+ *
+ * `MOD` is replaced at render time with ⌘ on Apple hardware and Ctrl elsewhere.
  */
 const SECTIONS: ShortcutSection[] = [
   {
     title: 'General',
     rows: [
-      { keys: ['⌘', 'K'], label: 'Open command palette' },
+      { keys: ['MOD', 'K'], label: 'Open command palette' },
       { keys: ['/'], label: 'Open command palette' },
       { keys: ['?'], label: 'Show keyboard shortcuts' },
     ],
@@ -63,6 +66,8 @@ const SECTIONS: ShortcutSection[] = [
 ];
 
 export function ShortcutHelpDialog({ open, onOpenChange }: ShortcutHelpDialogProps) {
+  const mod = modifierKeyLabel();
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
@@ -98,7 +103,7 @@ export function ShortcutHelpDialog({ open, onOpenChange }: ShortcutHelpDialogPro
                           {index > 0 && (
                             <span className="text-[10px] text-muted-foreground">then</span>
                           )}
-                          <Kbd>{key}</Kbd>
+                          <Kbd>{key === 'MOD' ? mod : key}</Kbd>
                         </span>
                       ))}
                     </dd>

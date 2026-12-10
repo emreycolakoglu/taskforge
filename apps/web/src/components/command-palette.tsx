@@ -29,6 +29,7 @@ import { useAuth } from '@/contexts/auth-context';
 import { useSearchTasks } from '@/hooks/use-tasks';
 import { useBoards } from '@/hooks/use-boards';
 import { dispatchBoardCommand } from '@/lib/board-commands';
+import { modifierKeyLabel } from '@/lib/keyboard';
 import { cn } from '@/lib/utils';
 
 type Scope = 'all' | 'tasks' | 'actions';
@@ -172,6 +173,11 @@ function PaletteBody({
 
       <div className="flex items-center justify-between gap-2 border-t border-border px-3 py-1.5">
         <div className="flex items-center gap-3 text-[10px] text-muted-foreground">
+          <span className="hidden items-center gap-1 sm:flex">
+            <Kbd>{modifierKeyLabel()}</Kbd>
+            <Kbd>K</Kbd>
+            <span>toggle</span>
+          </span>
           <span className="hidden items-center gap-1 sm:flex">
             <Kbd>↑</Kbd>
             <Kbd>↓</Kbd>

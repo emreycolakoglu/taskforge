@@ -9,10 +9,10 @@ import { ShortcutHelpDialog } from '@/components/shortcut-help-dialog';
  * AppCommandDeck — owns the palette and shortcut-help surfaces plus the
  * app-wide keyboard layer.
  *
- * Mounted inside AuthProvider but above the routes, so ⌘K and `/` work on
- * every page (including the signed-out /login screen, where the palette shows
- * account actions only) without dragging SidebarLayout into routes that must
- * not have it.
+ * Mounted inside AuthProvider but above the routes, so Cmd/Ctrl+K and `/` work
+ * on every page (including the signed-out /login screen, where the palette
+ * shows account actions only) without dragging SidebarLayout into routes that
+ * must not have it.
  */
 export function AppCommandDeck() {
   const { user } = useAuth();
@@ -30,6 +30,10 @@ export function AppCommandDeck() {
       setHelpOpen(true);
     },
     modalOpen: paletteOpen || helpOpen,
+    onCloseModal: () => {
+      setPaletteOpen(false);
+      setHelpOpen(false);
+    },
   });
 
   return (
