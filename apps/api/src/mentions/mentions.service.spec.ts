@@ -3,6 +3,7 @@ import { MentionsService } from './mentions.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { EventsService } from '../events/events.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { PushService } from '../push/push.service';
 import {
   createTestPrisma,
   seedBoard,
@@ -26,7 +27,10 @@ describe('MentionsService', () => {
         MentionsService,
         { provide: PrismaService, useValue: prisma },
         { provide: EventsService, useValue: events },
-        { provide: NotificationsService, useValue: new NotificationsService(prisma, events) },
+        {
+          provide: NotificationsService,
+          useValue: new NotificationsService(prisma, events, new PushService(prisma)),
+        },
       ],
     }).compile();
     service = module.get<MentionsService>(MentionsService);

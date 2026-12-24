@@ -167,10 +167,7 @@ Failure modes/inputs the spec implies but a naive implementation could miss. Eac
       dto: { endpoint: string; keys: { p256dh: string; auth: string } },
       userAgent?: string | null,
     ): Promise<{ subscribed: true }>;
-    unsubscribe(
-      userId: string,
-      endpoint: string,
-    ): Promise<{ subscribed: false }>;
+    unsubscribe(userId: string, endpoint: string): Promise<{ subscribed: false }>;
     sendToUser(userId: string, payload: PushPayload): Promise<void>;
   }
   ```
@@ -211,8 +208,8 @@ export async function seedPushSubscription(
     data: {
       userId,
       endpoint: `https://push.example.com/${id}`,
-      p256dh: "p256dh-key",
-      auth: "auth-key",
+      p256dh: 'p256dh-key',
+      auth: 'auth-key',
       ...overrides,
     },
   });
@@ -224,21 +221,17 @@ export async function seedPushSubscription(
 Create `apps/api/src/push/push.service.spec.ts` mocking the `web-push` module:
 
 ```ts
-jest.mock("web-push", () => ({
+jest.mock('web-push', () => ({
   generateVAPIDKeys: jest.fn(() => ({
-    publicKey: "vapid-public",
-    privateKey: "vapid-private",
+    publicKey: 'vapid-public',
+    privateKey: 'vapid-private',
   })),
   sendNotification: jest.fn(),
 }));
-import * as webpush from "web-push";
-import { PushService } from "./push.service";
-import { PrismaService } from "../prisma/prisma.service";
-import {
-  createTestPrisma,
-  seedPushSubscription,
-  seedUser,
-} from "../../test/setup";
+import * as webpush from 'web-push';
+import { PushService } from './push.service';
+import { PrismaService } from '../prisma/prisma.service';
+import { createTestPrisma, seedPushSubscription, seedUser } from '../../test/setup';
 ```
 
 Seed a `push_config` row in `beforeEach`? No — let the tests control it. Clean `pushSubscription`, `pushConfig`, `user` in `afterEach`.
@@ -326,7 +319,7 @@ export class PushKeysDto {
   @IsString() @IsNotEmpty() auth: string;
 }
 export class SubscribePushDto {
-  @IsUrl({ protocols: ["https"], require_protocol: true }) endpoint: string;
+  @IsUrl({ protocols: ['https'], require_protocol: true }) endpoint: string;
   @ValidateNested() @Type(() => PushKeysDto) keys: PushKeysDto;
 }
 export class UnsubscribePushDto {
@@ -337,23 +330,17 @@ export class UnsubscribePushDto {
 Controller:
 
 ```ts
-@Controller("api/push")
+@Controller('api/push')
 export class PushController {
   constructor(private readonly push: PushService) {}
-  @Get("vapid-key") getVapidKey() {
+  @Get('vapid-key') getVapidKey() {
     return this.push.getVapidPublicKey();
   }
-  @Post("subscribe") subscribe(
-    @Body() dto: SubscribePushDto,
-    @Req() req: Request,
-  ) {
+  @Post('subscribe') subscribe(@Body() dto: SubscribePushDto, @Req() req: Request) {
     const user = (req as any).user as { id: string };
-    return this.push.subscribe(user.id, dto, req.headers["user-agent"] ?? null);
+    return this.push.subscribe(user.id, dto, req.headers['user-agent'] ?? null);
   }
-  @Delete("subscribe") unsubscribe(
-    @Body() dto: UnsubscribePushDto,
-    @Req() req: Request,
-  ) {
+  @Delete('subscribe') unsubscribe(@Body() dto: UnsubscribePushDto, @Req() req: Request) {
     const user = (req as any).user as { id: string };
     return this.push.unsubscribe(user.id, dto.endpoint);
   }
@@ -464,9 +451,9 @@ function loadWorker() {
       openWindow: vi.fn().mockResolvedValue(null),
     },
     registration: { showNotification: vi.fn().mockResolvedValue(undefined) },
-    location: { origin: "https://tf.test" },
+    location: { origin: 'https://tf.test' },
   };
-  new Function("self", sw)(self);
+  new Function('self', sw)(self);
   return { self, listeners };
 }
 ```
@@ -486,7 +473,7 @@ Expected: FAIL (no push/notificationclick listeners).
 Keep the top comment, updating it to note that `push`/`notificationclick` are the only additions and the worker still never handles network requests. Append after the `activate` listener:
 
 ```js
-self.addEventListener("push", (event) => {
+self.addEventListener('push', (event) => {
   let payload = {};
   try {
     payload = event.data ? event.data.json() : {};
@@ -494,36 +481,30 @@ self.addEventListener("push", (event) => {
     payload = {};
   }
   const options = {
-    body: payload.body || "",
-    icon: "/icons/pwa-192.png",
+    body: payload.body || '',
+    icon: '/icons/pwa-192.png',
     tag: payload.tag,
-    data: { url: payload.url || "/inbox" },
+    data: { url: payload.url || '/inbox' },
   };
-  event.waitUntil(
-    self.registration.showNotification(payload.title || "TaskForge", options),
-  );
+  event.waitUntil(self.registration.showNotification(payload.title || 'TaskForge', options));
 });
 
-self.addEventListener("notificationclick", (event) => {
+self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const target = new URL(
-    event.notification.data?.url || "/inbox",
-    self.location.origin,
-  ).href;
+  const target = new URL(event.notification.data?.url || '/inbox', self.location.origin).href;
   event.waitUntil(
     (async () => {
       const windowClients = await self.clients.matchAll({
-        type: "window",
+        type: 'window',
         includeUncontrolled: true,
       });
       const sameOrigin = windowClients.filter(
         (c) => new URL(c.url).origin === self.location.origin,
       );
-      const existing =
-        sameOrigin.find((c) => c.url === target) ?? sameOrigin[0];
+      const existing = sameOrigin.find((c) => c.url === target) ?? sameOrigin[0];
       if (existing) {
         await existing.focus();
-        if (existing.url !== target && "navigate" in existing) {
+        if (existing.url !== target && 'navigate' in existing) {
           try {
             await existing.navigate(target);
           } catch {
@@ -573,12 +554,7 @@ git commit -m "feat(web): handle push and notification clicks in service worker"
 
   ```ts
   export type PushState =
-    | "unsupported"
-    | "needs-install"
-    | "unavailable"
-    | "denied"
-    | "unsubscribed"
-    | "subscribed";
+    'unsupported' | 'needs-install' | 'unavailable' | 'denied' | 'unsubscribed' | 'subscribed';
 
   export function urlBase64ToUint8Array(base64Url: string): Uint8Array;
   export function isIosDevice(): boolean;

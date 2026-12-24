@@ -9,6 +9,7 @@ import { EventsService } from '../events/events.service';
 import { RelationsService } from '../relations/relations.service';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { PushService } from '../push/push.service';
 import { MentionsService } from '../mentions/mentions.service';
 import { AttachmentsService } from '../attachments/attachments.service';
 import { MembersService } from '../members/members.service';
@@ -47,10 +48,16 @@ describe('TasksService', () => {
         { provide: EventsService, useValue: events },
         { provide: RelationsService, useValue: relations },
         { provide: SubscriptionsService, useValue: new SubscriptionsService(prisma) },
-        { provide: NotificationsService, useValue: new NotificationsService(prisma, events) },
+        {
+          provide: NotificationsService,
+          useValue: new NotificationsService(prisma, events, new PushService(prisma)),
+        },
         {
           provide: MentionsService,
-          useValue: new MentionsService(prisma, new NotificationsService(prisma, events)),
+          useValue: new MentionsService(
+            prisma,
+            new NotificationsService(prisma, events, new PushService(prisma)),
+          ),
         },
         {
           provide: AttachmentsService,

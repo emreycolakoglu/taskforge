@@ -6,6 +6,7 @@ import { CommentsService } from './comments.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { EventsService } from '../events/events.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { PushService } from '../push/push.service';
 import { MentionsService } from '../mentions/mentions.service';
 import { AttachmentsService } from '../attachments/attachments.service';
 import { MembersService } from '../members/members.service';
@@ -40,10 +41,16 @@ describe('CommentsService', () => {
         CommentsService,
         { provide: PrismaService, useValue: prisma },
         { provide: EventsService, useValue: events },
-        { provide: NotificationsService, useValue: new NotificationsService(prisma, events) },
+        {
+          provide: NotificationsService,
+          useValue: new NotificationsService(prisma, events, new PushService(prisma)),
+        },
         {
           provide: MentionsService,
-          useValue: new MentionsService(prisma, new NotificationsService(prisma, events)),
+          useValue: new MentionsService(
+            prisma,
+            new NotificationsService(prisma, events, new PushService(prisma)),
+          ),
         },
         {
           provide: AttachmentsService,
