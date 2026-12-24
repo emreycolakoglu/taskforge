@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { NotificationsService } from './notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { EventsService } from '../events/events.service';
+import { PushService } from '../push/push.service';
 import {
   createTestPrisma,
   seedBoard,
@@ -14,6 +15,7 @@ describe('NotificationsService', () => {
   let service: NotificationsService;
   let prisma: PrismaService;
   let events: EventsService;
+  let push: { sendToUser: jest.Mock };
   let board: any;
   let task: any;
   let actor: any;
@@ -23,11 +25,13 @@ describe('NotificationsService', () => {
   beforeAll(async () => {
     prisma = createTestPrisma() as unknown as PrismaService;
     events = new EventsService();
+    push = { sendToUser: jest.fn().mockResolvedValue(undefined) };
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         NotificationsService,
         { provide: PrismaService, useValue: prisma },
         { provide: EventsService, useValue: events },
+        { provide: PushService, useValue: push },
       ],
     }).compile();
     service = module.get<NotificationsService>(NotificationsService);
@@ -38,6 +42,8 @@ describe('NotificationsService', () => {
   });
 
   beforeEach(async () => {
+    jest.clearAllMocks();
+    push.sendToUser.mockResolvedValue(undefined);
     board = await seedBoard(prisma);
     task = await seedTask(prisma, board.statuses[0].id, { title: 'Fix login' });
     actor = await seedUser(prisma, { displayName: 'Actor' });
@@ -195,6 +201,79 @@ describe('NotificationsService', () => {
       await service.notifyMentions(task.id, activity.id, [], actor.displayName);
 
       expect(await prisma.notification.count()).toBe(0);
+    });
+  });
+
+  describe('push delivery', () => {
+    it('pushes the commented summary to subscribers', async () => {
+      const activity = await makeActivity(
+        'commented',
+        { commentId: 'c1' },
+        actor.id,
+        actor.displayName,
+      );
+      await service.dispatchFromActivity(activity);
+      const created = await prisma.notification.findFirstOrThrow({
+        where: { userId: subscriber.id },
+      });
+      expect(push.sendToUser).toHaveBeenCalledWith(subscriber.id, {
+        title: 'TaskForge',
+        body: created.summary,
+        url: `/inbox/${created.id}`,
+        tag: created.id,
+      });
+    });
+
+    it('pushes the mention summary to each mentioned user', async () => {
+      const activity = await prisma.activity.create({
+        data: { taskId: task.id, actorId: actor.id, actor: actor.displayName, action: 'mentioned' },
+      });
+      await service.notifyMentions(
+        task.id,
+        activity.id,
+        [subscriber.id, watcher.id],
+        actor.displayName,
+      );
+      expect(push.sendToUser).toHaveBeenCalledTimes(2);
+      expect(push.sendToUser).toHaveBeenCalledWith(subscriber.id, {
+        title: 'TaskForge',
+        body: `@${actor.displayName} mentioned you in ${board.identifier}-${task.number} "${task.title}"`,
+        url: expect.stringMatching(/^\/inbox\//),
+        tag: expect.any(String),
+      });
+      expect(push.sendToUser).toHaveBeenCalledWith(watcher.id, expect.anything());
+    });
+
+    it('pushes the assignment summary to the assignee', async () => {
+      const activity = await makeActivity(
+        'updated',
+        { changes: [`assigned to ${watcher.id}`] },
+        actor.id,
+        actor.displayName,
+      );
+      await service.notifyAssignment(task.id, activity.id, watcher.id, actor.displayName);
+      const created = await prisma.notification.findFirstOrThrow({
+        where: { userId: watcher.id },
+      });
+      expect(push.sendToUser).toHaveBeenCalledWith(watcher.id, {
+        title: 'TaskForge',
+        body: created.summary,
+        url: `/inbox/${created.id}`,
+        tag: created.id,
+      });
+    });
+
+    it('a push rejection does not fail notification creation', async () => {
+      push.sendToUser.mockRejectedValueOnce(new Error('boom'));
+      const activity = await makeActivity(
+        'commented',
+        { commentId: 'c1' },
+        actor.id,
+        actor.displayName,
+      );
+      await expect(service.dispatchFromActivity(activity)).resolves.not.toThrow();
+      const rows = await prisma.notification.findMany({ where: { userId: subscriber.id } });
+      expect(rows).toHaveLength(1);
     });
   });
 

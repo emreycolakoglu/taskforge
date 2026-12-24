@@ -8,6 +8,7 @@ import { EventsService } from '../events/events.service';
 import { RelationsService } from '../relations/relations.service';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { PushService } from '../push/push.service';
 import { DocumentsService } from '../documents/documents.service';
 import { CommentsService } from '../comments/comments.service';
 import { MentionsService } from '../mentions/mentions.service';
@@ -66,7 +67,10 @@ describe('McpService', () => {
         { provide: PrismaService, useValue: prisma },
         { provide: EventsService, useValue: events },
         { provide: SubscriptionsService, useValue: new SubscriptionsService(prisma) },
-        { provide: NotificationsService, useValue: new NotificationsService(prisma, events) },
+        {
+          provide: NotificationsService,
+          useValue: new NotificationsService(prisma, events, new PushService(prisma)),
+        },
         { provide: AttachmentsService, useValue: attachments },
         {
           provide: DocumentsService,

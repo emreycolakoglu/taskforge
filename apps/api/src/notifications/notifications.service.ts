@@ -1,6 +1,7 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { EventsService } from '../events/events.service';
+import { PushService } from '../push/push.service';
 
 interface ActivityInput {
   id: string;
@@ -13,9 +14,12 @@ interface ActivityInput {
 
 @Injectable()
 export class NotificationsService {
+  private readonly logger = new Logger(NotificationsService.name);
+
   constructor(
     private prisma: PrismaService,
     private events: EventsService,
+    private push: PushService,
   ) {}
 
   private isNotifying(activity: ActivityInput): boolean {
@@ -65,6 +69,7 @@ export class NotificationsService {
       });
       if (created) {
         this.events.emit('notification:created', created, undefined, { userRoom: row.userId });
+        await this.pushNotification(created);
       }
     }
   }
@@ -104,9 +109,12 @@ export class NotificationsService {
     });
 
     for (const userId of userIds) {
-      const created = await this.prisma.notification.findFirst({ where: { userId, activityId } });
+      const created = await this.prisma.notification.findFirst({
+        where: { userId, activityId },
+      });
       if (created) {
         this.events.emit('notification:created', created, undefined, { userRoom: userId });
+        await this.pushNotification(created);
       }
     }
   }
@@ -147,6 +155,31 @@ export class NotificationsService {
     });
     if (created) {
       this.events.emit('notification:created', created, undefined, { userRoom: assigneeId });
+      await this.pushNotification(created);
+    }
+  }
+
+  /**
+   * Push the notification to every subscribed device. Best-effort: PushService
+   * never throws, and inbox delivery (DB row + socket) has already happened
+   * by the time this runs.
+   */
+  private async pushNotification(n: {
+    id: string;
+    userId: string;
+    summary: string;
+  }): Promise<void> {
+    try {
+      await this.push.sendToUser(n.userId, {
+        title: 'TaskForge',
+        body: n.summary,
+        url: `/inbox/${n.id}`,
+        tag: n.id,
+      });
+    } catch (err: any) {
+      // PushService.sendToUser is best-effort and never rejects; guard anyway so
+      // a provider regression can never break inbox delivery.
+      this.logger.warn(`Push delivery failed for notification ${n.id}: ${err?.message ?? err}`);
     }
   }
 

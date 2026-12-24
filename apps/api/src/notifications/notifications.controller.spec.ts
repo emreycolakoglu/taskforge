@@ -3,12 +3,14 @@ import { NotificationsController } from './notifications.controller';
 import { NotificationsService } from './notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { EventsService } from '../events/events.service';
+import { PushService } from '../push/push.service';
 import { createTestPrisma, seedBoard, seedTask, seedUser } from '../../test/setup';
 
 describe('NotificationsController', () => {
   let controller: NotificationsController;
   let prisma: PrismaService;
   let events: EventsService;
+  let push: { sendToUser: jest.Mock };
   let board: any;
   let task: any;
   let user: any;
@@ -18,12 +20,14 @@ describe('NotificationsController', () => {
   beforeAll(async () => {
     prisma = createTestPrisma() as unknown as PrismaService;
     events = new EventsService();
+    push = { sendToUser: jest.fn().mockResolvedValue(undefined) };
     const module: TestingModule = await Test.createTestingModule({
       controllers: [NotificationsController],
       providers: [
         NotificationsService,
         { provide: PrismaService, useValue: prisma },
         { provide: EventsService, useValue: events },
+        { provide: PushService, useValue: push },
       ],
     }).compile();
     controller = module.get<NotificationsController>(NotificationsController);
@@ -34,6 +38,8 @@ describe('NotificationsController', () => {
   });
 
   beforeEach(async () => {
+    jest.clearAllMocks();
+    push.sendToUser.mockResolvedValue(undefined);
     board = await seedBoard(prisma);
     task = await seedTask(prisma, board.statuses[0].id, { title: 'Task' });
     user = await seedUser(prisma, { displayName: 'User' });

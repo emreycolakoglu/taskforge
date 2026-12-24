@@ -4,6 +4,7 @@ import { EventsService } from '../events/events.service';
 import { RelationsService } from '../relations/relations.service';
 import { SubscriptionsService } from '../subscriptions/subscriptions.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { PushService } from '../push/push.service';
 import { DocumentsService } from '../documents/documents.service';
 import { CommentsService } from '../comments/comments.service';
 import { MentionsService } from '../mentions/mentions.service';
@@ -33,7 +34,11 @@ describe('McpServerFactory', () => {
     const events = new EventsService();
     const relations = new RelationsService(prisma as any, events);
     const subscriptions = new SubscriptionsService(prisma as any);
-    const notifications = new NotificationsService(prisma as any, events);
+    const notifications = new NotificationsService(
+      prisma as any,
+      events,
+      new PushService(prisma as any),
+    );
     storageRoot = mkdtempSync(join(tmpdir(), 'tf-mcp-factory-'));
     const attachments = new AttachmentsService(
       prisma as any,
