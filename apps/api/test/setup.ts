@@ -35,6 +35,28 @@ export function createTestPrisma(): PrismaClient {
   return prisma;
 }
 
+export async function seedPushSubscription(
+  prisma: PrismaClient,
+  userId: string,
+  overrides: Partial<{
+    endpoint: string;
+    p256dh: string;
+    auth: string;
+    userAgent: string;
+  }> = {},
+) {
+  const id = randomUUID().slice(0, 8);
+  return prisma.pushSubscription.create({
+    data: {
+      userId,
+      endpoint: `https://push.example.com/${id}`,
+      p256dh: 'p256dh-key',
+      auth: 'auth-key',
+      ...overrides,
+    },
+  });
+}
+
 /**
  * Seed a board with default statuses and return the created board + statuses.
  */
