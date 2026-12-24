@@ -32,7 +32,7 @@ vi.mock('@/lib/push', () => ({
 }));
 
 import { AuthProvider, useAuth } from './auth-context';
-import { api, getToken, setOnUnauthorized } from '@/hooks/api';
+import { api, clearToken, getToken, setOnUnauthorized } from '@/hooks/api';
 import { resetSocket } from '@/hooks/use-socket';
 import { unsubscribeThisDeviceSilently, clearPushSubscription } from '@/lib/push';
 
@@ -144,6 +144,20 @@ describe('AuthProvider init redirects', () => {
     await waitFor(() => expect(api.auth.me).toHaveBeenCalled());
 
     expect(resetSocket).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears the local push subscription and token when stored session validation fails non-401', async () => {
+    setPath('/board/abc');
+    (getToken as ReturnType<typeof vi.fn>).mockReturnValue('stale-token');
+    (api.auth.me as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('Network Error'));
+    renderProvider();
+
+    await waitFor(() => expect(api.auth.me).toHaveBeenCalled());
+
+    await waitFor(() => expect(clearPushSubscription).toHaveBeenCalledTimes(1));
+    expect(clearToken).toHaveBeenCalledTimes(1);
+    expect(resetSocket).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/login', { replace: true }));
   });
 
   it('unsubscribes push before logging out and clears it on forced 401', async () => {

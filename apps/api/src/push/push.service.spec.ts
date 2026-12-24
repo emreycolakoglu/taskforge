@@ -1,5 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import * as dns from 'dns';
 import * as webpush from 'web-push';
+import { BadRequestException } from '@nestjs/common';
 import { PushService } from './push.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { createTestPrisma, seedPushSubscription, seedUser } from '../../test/setup';
@@ -19,6 +21,7 @@ describe('PushService', () => {
   let prisma: PrismaService;
   let userA: any;
   let userB: any;
+  let lookupSpy: jest.SpyInstance;
 
   beforeAll(async () => {
     prisma = createTestPrisma() as unknown as PrismaService;
@@ -34,6 +37,9 @@ describe('PushService', () => {
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    lookupSpy = jest
+      .spyOn(dns.promises, 'lookup')
+      .mockResolvedValue([{ address: '93.184.216.34', family: 4 }] as any);
     webpushMock.generateVAPIDKeys.mockReturnValue({
       publicKey: 'vapid-public',
       privateKey: 'vapid-private',
@@ -44,6 +50,7 @@ describe('PushService', () => {
   });
 
   afterEach(async () => {
+    lookupSpy.mockRestore();
     await prisma.pushSubscription.deleteMany();
     await prisma.pushConfig.deleteMany();
     await prisma.user.deleteMany();
@@ -98,6 +105,27 @@ describe('PushService', () => {
       expect(rows).toHaveLength(1);
       expect(rows[0].userId).toBe(userB.id);
       expect(rows[0].p256dh).toBe('p2');
+    });
+
+    it('rejects and does not store private endpoints', async () => {
+      await expect(
+        service.subscribe(userA.id, {
+          endpoint: 'https://127.0.0.1/private',
+          keys: { p256dh: 'p1', auth: 'a1' },
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(await prisma.pushSubscription.count()).toBe(0);
+    });
+
+    it('rejects hostnames resolving to private addresses', async () => {
+      lookupSpy.mockResolvedValue([{ address: '10.0.0.5', family: 4 }] as any);
+      await expect(
+        service.subscribe(userA.id, {
+          endpoint: 'https://internal.example.com/push',
+          keys: { p256dh: 'p1', auth: 'a1' },
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(await prisma.pushSubscription.count()).toBe(0);
     });
   });
 
@@ -186,6 +214,30 @@ describe('PushService', () => {
           where: { endpoint: 'https://push.example.com/flaky' },
         }),
       ).not.toBeNull();
+    });
+
+    it('does not send to a stored private literal endpoint', async () => {
+      await seedPushSubscription(prisma, userA.id, { endpoint: 'https://127.0.0.1/private' });
+      await service.sendToUser(userA.id, payload);
+      expect(webpushMock.sendNotification).not.toHaveBeenCalled();
+    });
+
+    it('does not send to a hostname that now resolves privately', async () => {
+      await seedPushSubscription(prisma, userA.id, {
+        endpoint: 'https://push.example.com/rebound',
+      });
+      lookupSpy.mockResolvedValue([{ address: '127.0.0.1', family: 4 }] as any);
+      await service.sendToUser(userA.id, payload);
+      expect(webpushMock.sendNotification).not.toHaveBeenCalled();
+    });
+
+    it('does not send when endpoint DNS resolution fails', async () => {
+      await seedPushSubscription(prisma, userA.id, {
+        endpoint: 'https://push.example.com/unresolvable',
+      });
+      lookupSpy.mockRejectedValue(new Error('ENOTFOUND'));
+      await expect(service.sendToUser(userA.id, payload)).resolves.toBeUndefined();
+      expect(webpushMock.sendNotification).not.toHaveBeenCalled();
     });
   });
 });

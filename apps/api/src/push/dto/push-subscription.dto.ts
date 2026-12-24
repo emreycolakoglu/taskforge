@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
 import { IsDefined, IsNotEmpty, IsString, IsUrl, ValidateNested } from 'class-validator';
+import { IsPublicPushEndpoint } from '../push-endpoint';
 
 export class PushKeysDto {
   @IsString()
@@ -13,6 +14,7 @@ export class PushKeysDto {
 
 export class SubscribePushDto {
   @IsUrl({ protocols: ['https'], require_protocol: true })
+  @IsPublicPushEndpoint()
   endpoint: string;
 
   @IsDefined()

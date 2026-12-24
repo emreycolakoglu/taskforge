@@ -1,6 +1,9 @@
 import { ForbiddenException } from '@nestjs/common';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
 import { PushController } from './push.controller';
 import { PushService } from './push.service';
+import { SubscribePushDto } from './dto/push-subscription.dto';
 
 describe('PushController', () => {
   let controller: PushController;
@@ -50,5 +53,28 @@ describe('PushController', () => {
       subscribed: false,
     });
     expect(push.unsubscribe).toHaveBeenCalledWith('user-1', 'https://push.example.com/abc');
+  });
+
+  it('DTO validation accepts a public HTTPS endpoint', async () => {
+    const dto = plainToInstance(SubscribePushDto, {
+      endpoint: 'https://push.example.com/abc',
+      keys: { p256dh: 'p', auth: 'a' },
+    });
+    await expect(validate(dto)).resolves.toHaveLength(0);
+  });
+
+  it.each([
+    'https://127.0.0.1/abc',
+    'https://10.0.0.1/abc',
+    'https://[::1]/abc',
+    'https://localhost/abc',
+    'https://metadata.google.internal/abc',
+  ])('DTO validation rejects non-public endpoint %s', async (endpoint) => {
+    const dto = plainToInstance(SubscribePushDto, {
+      endpoint,
+      keys: { p256dh: 'p', auth: 'a' },
+    });
+    const errors = await validate(dto);
+    expect(errors.some((error) => error.property === 'endpoint')).toBe(true);
   });
 });

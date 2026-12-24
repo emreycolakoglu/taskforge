@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import * as webpush from 'web-push';
 import { PrismaService } from '../prisma/prisma.service';
+import { assertPublicPushEndpoint } from './push-endpoint';
 import type { PushPayload } from './push.types';
 
 export const VAPID_SUBJECT = process.env.VAPID_SUBJECT || 'mailto:admin@taskforge.local';
@@ -37,6 +38,9 @@ export class PushService {
     dto: { endpoint: string; keys: { p256dh: string; auth: string } },
     userAgent?: string | null,
   ): Promise<{ subscribed: true }> {
+    // Reject internal/private destinations before storing the endpoint. The DTO
+    // validator covers literals/hostnames synchronously; this resolves DNS too.
+    await assertPublicPushEndpoint(dto.endpoint);
     await this.prisma.pushSubscription.upsert({
       where: { endpoint: dto.endpoint },
       update: {
@@ -63,8 +67,9 @@ export class PushService {
 
   /**
    * Best-effort delivery: failures are logged, never thrown, so push can never
-   * block or fail notification creation. Endpoints the push service reports as
-   * gone (404/410) are pruned.
+   * block or fail notification creation. Callers detach this from the request
+   * path; endpoints are re-validated immediately before sending as defense in
+   * depth. Endpoints the push service reports as gone (404/410) are pruned.
    */
   async sendToUser(userId: string, payload: PushPayload): Promise<void> {
     const subscriptions = await this.prisma.pushSubscription.findMany({ where: { userId } });
@@ -78,11 +83,20 @@ export class PushService {
     await Promise.all(
       subscriptions.map(async (sub) => {
         try {
+          await assertPublicPushEndpoint(sub.endpoint);
+        } catch (err: any) {
+          this.logger.warn(
+            `Skipping non-public push endpoint for subscription ${sub.id}: ${err?.message ?? err}`,
+          );
+          return;
+        }
+        try {
           await webpush.sendNotification(
             { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
             JSON.stringify(payload),
-            // Timeout keeps a wedged push service from stalling the API request
-            // path; notifications are awaited inline, so delivery latency is real.
+            // Timeout bounds a wedged push service even though delivery is
+            // detached from the request path; TTL keeps stale pushes from being
+            // delivered days later.
             { vapidDetails, TTL: 86400, timeout: 10000 },
           );
         } catch (err: any) {

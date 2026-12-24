@@ -69,7 +69,7 @@ export class NotificationsService {
       });
       if (created) {
         this.events.emit('notification:created', created, undefined, { userRoom: row.userId });
-        await this.pushNotification(created);
+        this.pushNotification(created);
       }
     }
   }
@@ -114,7 +114,7 @@ export class NotificationsService {
       });
       if (created) {
         this.events.emit('notification:created', created, undefined, { userRoom: userId });
-        await this.pushNotification(created);
+        this.pushNotification(created);
       }
     }
   }
@@ -155,32 +155,30 @@ export class NotificationsService {
     });
     if (created) {
       this.events.emit('notification:created', created, undefined, { userRoom: assigneeId });
-      await this.pushNotification(created);
+      this.pushNotification(created);
     }
   }
 
   /**
-   * Push the notification to every subscribed device. Best-effort: PushService
-   * never throws, and inbox delivery (DB row + socket) has already happened
-   * by the time this runs.
+   * Push the notification to every subscribed device, detached from the request
+   * path: inbox delivery (DB row + socket emit) has already happened and a slow
+   * or unreachable push endpoint must never stall mutations or other recipients'
+   * socket updates. All rejections are caught and logged so a push failure can
+   * never fail notification creation or surface as an unhandled rejection.
    */
-  private async pushNotification(n: {
-    id: string;
-    userId: string;
-    summary: string;
-  }): Promise<void> {
-    try {
-      await this.push.sendToUser(n.userId, {
-        title: 'TaskForge',
-        body: n.summary,
-        url: `/inbox/${n.id}`,
-        tag: n.id,
+  private pushNotification(n: { id: string; userId: string; summary: string }): void {
+    void Promise.resolve()
+      .then(() =>
+        this.push.sendToUser(n.userId, {
+          title: 'TaskForge',
+          body: n.summary,
+          url: `/inbox/${n.id}`,
+          tag: n.id,
+        }),
+      )
+      .catch((err: any) => {
+        this.logger.warn(`Push delivery failed for notification ${n.id}: ${err?.message ?? err}`);
       });
-    } catch (err: any) {
-      // PushService.sendToUser is best-effort and never rejects; guard anyway so
-      // a provider regression can never break inbox delivery.
-      this.logger.warn(`Push delivery failed for notification ${n.id}: ${err?.message ?? err}`);
-    }
   }
 
   private buildSummary(

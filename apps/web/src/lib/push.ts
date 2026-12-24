@@ -31,7 +31,9 @@ export function urlBase64ToUint8Array(base64Url: string): Uint8Array {
 }
 
 export function isIosDevice(): boolean {
-  return /iPad|iPhone|iPod/.test(navigator.userAgent);
+  if (/iPad|iPhone|iPod/.test(navigator.userAgent)) return true;
+  // iPadOS Safari defaults to a desktop Macintosh UA; touch support exposes it.
+  return navigator.platform === 'MacIntel' && (navigator.maxTouchPoints ?? 0) > 1;
 }
 
 export function isStandalonePwa(): boolean {
@@ -57,6 +59,29 @@ export async function getPushState(): Promise<PushState> {
   return subscription ? 'subscribed' : 'unsubscribed';
 }
 
+function toBytes(value: ArrayBuffer | ArrayBufferView | null | undefined): Uint8Array | null {
+  if (!value) return null;
+  if (ArrayBuffer.isView(value)) {
+    return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+  }
+  if (Object.prototype.toString.call(value) === '[object ArrayBuffer]') {
+    return new Uint8Array(value as ArrayBuffer);
+  }
+  return null;
+}
+
+function keysMatch(
+  existing: ArrayBuffer | ArrayBufferView | null | undefined,
+  expected: Uint8Array,
+): boolean {
+  const actual = toBytes(existing);
+  if (!actual || actual.length !== expected.length) return false;
+  for (let i = 0; i < actual.length; i++) {
+    if (actual[i] !== expected[i]) return false;
+  }
+  return true;
+}
+
 export async function enablePush(): Promise<void> {
   const permission = await Notification.requestPermission();
   if (permission === 'denied') {
@@ -72,19 +97,39 @@ export async function enablePush(): Promise<void> {
   }
 
   const { publicKey } = await api.push.vapidKey();
+  const applicationServerKey = urlBase64ToUint8Array(publicKey);
+
   const existing = await registration.pushManager.getSubscription();
-  const subscription =
-    existing ??
+  let subscription = existing;
+  if (existing && !keysMatch(existing.options?.applicationServerKey, applicationServerKey)) {
+    // Bound to an old/rotated VAPID key — replace it instead of silently reusing.
+    await existing.unsubscribe();
+    subscription = null;
+  }
+
+  const active =
+    subscription ??
     (await registration.pushManager.subscribe({
       userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(publicKey) as BufferSource,
+      applicationServerKey: applicationServerKey as BufferSource,
     }));
 
-  const json = subscription.toJSON();
-  await api.push.subscribe({
-    endpoint: subscription.endpoint,
-    keys: { p256dh: json.keys!.p256dh, auth: json.keys!.auth },
-  });
+  try {
+    const json = active.toJSON();
+    await api.push.subscribe({
+      endpoint: active.endpoint,
+      keys: { p256dh: json.keys!.p256dh, auth: json.keys!.auth },
+    });
+  } catch (err) {
+    // Roll back the browser subscription so getPushState() cannot report
+    // "subscribed" while the server has no row for this device.
+    try {
+      await active.unsubscribe();
+    } catch {
+      // best effort — preserve the original registration error
+    }
+    throw err;
+  }
 }
 
 export async function disablePush(): Promise<void> {

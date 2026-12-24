@@ -97,6 +97,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setTokenState(storedToken);
         } catch {
           if (cancelled) return;
+          // A non-401 failure (network/500) never hits onUnauthorized, so clear
+          // the local push subscription here too — a shared browser must not
+          // keep delivering the previous user's notifications.
+          void clearPushSubscription();
           clearToken();
           resetSocket();
           setTokenState(null);

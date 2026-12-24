@@ -14,6 +14,7 @@ import { api } from '@/hooks/api';
 import {
   urlBase64ToUint8Array,
   getPushState,
+  isIosDevice,
   enablePush,
   disablePush,
   clearPushSubscription,
@@ -86,9 +87,10 @@ afterEach(() => {
   for (const restore of restorers.splice(0).reverse()) restore();
 });
 
-function makeSubscription(endpoint: string) {
+function makeSubscription(endpoint: string, applicationServerKey: ArrayBuffer | null = null) {
   return {
     endpoint,
+    options: applicationServerKey ? { applicationServerKey } : {},
     p256dh: undefined,
     auth: undefined,
     toJSON: () => ({ endpoint, options: {}, keys: { p256dh: 'p-key', auth: 'a-key' } }),
@@ -113,6 +115,31 @@ describe('getPushState', () => {
     stub(window.navigator, 'userAgent', 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)');
     stub(window, 'matchMedia', vi.fn().mockReturnValue({ matches: false }));
     await expect(getPushState()).resolves.toBe('needs-install');
+  });
+
+  it('needs-install on an iPadOS browser tab with a Macintosh user agent', async () => {
+    stub(
+      window.navigator,
+      'userAgent',
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/17.0 Safari/605.1.15',
+    );
+    stub(window.navigator, 'platform', 'MacIntel');
+    stub(window.navigator, 'maxTouchPoints', 5);
+    stub(window, 'matchMedia', vi.fn().mockReturnValue({ matches: false }));
+    await expect(getPushState()).resolves.toBe('needs-install');
+  });
+
+  it('does not misdetect a desktop Mac as iOS', async () => {
+    stub(
+      window.navigator,
+      'userAgent',
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/17.0 Safari/605.1.15',
+    );
+    stub(window.navigator, 'platform', 'MacIntel');
+    stub(window.navigator, 'maxTouchPoints', 0);
+    expect(isIosDevice()).toBe(false);
+    stubPushApis({ permission: 'granted' });
+    await expect(getPushState()).resolves.toBe('unsubscribed');
   });
 
   it('unsupported when the browser lacks the APIs', async () => {
@@ -190,6 +217,74 @@ describe('enablePush', () => {
     await expect(enablePush()).rejects.toThrow(
       'Notifications are blocked in your browser settings.',
     );
+  });
+
+  it('rolls back the browser subscription when server registration fails', async () => {
+    stub(window.navigator, 'userAgent', 'Mozilla/5.0 (X11; Linux) Chrome/140.0');
+    const { registration } = stubPushApis({
+      permission: 'default',
+      requestPermissionResult: 'granted',
+    });
+    const subscription = makeSubscription('https://push.example.com/new');
+    (registration.pushManager.subscribe as ReturnType<typeof vi.fn>).mockResolvedValue(
+      subscription,
+    );
+    apiPushMocked.subscribe.mockRejectedValueOnce(new Error('server down'));
+
+    await expect(enablePush()).rejects.toThrow('server down');
+    expect(subscription.unsubscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it('reuses an existing subscription whose VAPID key matches', async () => {
+    stub(window.navigator, 'userAgent', 'Mozilla/5.0 (X11; Linux) Chrome/140.0');
+    const existing = makeSubscription(
+      'https://push.example.com/existing',
+      new Uint8Array([1, 2, 3]).buffer,
+    );
+    const { registration } = stubPushApis({
+      permission: 'granted',
+      requestPermissionResult: 'granted',
+      subscription: existing,
+    });
+
+    await enablePush();
+
+    expect(existing.unsubscribe).not.toHaveBeenCalled();
+    expect(registration.pushManager.subscribe).not.toHaveBeenCalled();
+    expect(apiPushMocked.subscribe).toHaveBeenCalledWith({
+      endpoint: 'https://push.example.com/existing',
+      keys: { p256dh: 'p-key', auth: 'a-key' },
+    });
+  });
+
+  it('replaces an existing subscription bound to a different VAPID key', async () => {
+    stub(window.navigator, 'userAgent', 'Mozilla/5.0 (X11; Linux) Chrome/140.0');
+    const existing = makeSubscription(
+      'https://push.example.com/old',
+      new Uint8Array([4, 5, 6]).buffer,
+    );
+    const fresh = makeSubscription('https://push.example.com/new');
+    const { registration } = stubPushApis({
+      permission: 'granted',
+      requestPermissionResult: 'granted',
+      subscription: existing,
+    });
+    (registration.pushManager.subscribe as ReturnType<typeof vi.fn>).mockResolvedValue(fresh);
+
+    await enablePush();
+
+    expect(existing.unsubscribe).toHaveBeenCalledTimes(1);
+    expect(registration.pushManager.subscribe).toHaveBeenCalledWith({
+      userVisibleOnly: true,
+      applicationServerKey: expect.any(Uint8Array),
+    });
+    const subscribeArgs = (registration.pushManager.subscribe as ReturnType<typeof vi.fn>).mock
+      .calls[0][0];
+    expect(Array.from(subscribeArgs.applicationServerKey)).toEqual([1, 2, 3]);
+    expect(apiPushMocked.subscribe).toHaveBeenCalledWith({
+      endpoint: 'https://push.example.com/new',
+      keys: { p256dh: 'p-key', auth: 'a-key' },
+    });
   });
 });
 

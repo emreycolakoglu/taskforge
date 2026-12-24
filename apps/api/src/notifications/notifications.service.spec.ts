@@ -275,6 +275,77 @@ describe('NotificationsService', () => {
       const rows = await prisma.notification.findMany({ where: { userId: subscriber.id } });
       expect(rows).toHaveLength(1);
     });
+
+    it('does not wait for a slow push before resolving and emitting socket events', async () => {
+      let release!: () => void;
+      const pending = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      push.sendToUser.mockReturnValueOnce(pending);
+      const emitted: string[] = [];
+      const observer = events.observe().subscribe((e) => emitted.push(e.event));
+
+      try {
+        const activity = await makeActivity(
+          'commented',
+          { commentId: 'c1' },
+          actor.id,
+          actor.displayName,
+        );
+        await expect(service.dispatchFromActivity(activity)).resolves.toBeUndefined();
+        await new Promise((resolve) => setImmediate(resolve));
+
+        expect(push.sendToUser).toHaveBeenCalledTimes(1);
+        expect(emitted).toContain('notification:created');
+        expect(await prisma.notification.count({ where: { userId: subscriber.id } })).toBe(1);
+
+        release();
+        await pending;
+      } finally {
+        observer.unsubscribe();
+      }
+    });
+
+    it('notifyMentions and notifyAssignment also resolve without waiting for push', async () => {
+      push.sendToUser.mockImplementation(() => new Promise<void>(() => {}));
+      const activity = await makeActivity(
+        'updated',
+        { changes: [`assigned to ${watcher.id}`] },
+        actor.id,
+        actor.displayName,
+      );
+
+      await expect(
+        service.notifyAssignment(task.id, activity.id, watcher.id, actor.displayName),
+      ).resolves.toBeUndefined();
+      await expect(
+        service.notifyMentions(task.id, activity.id, [subscriber.id], actor.displayName),
+      ).resolves.toBeUndefined();
+      expect(push.sendToUser).toHaveBeenCalledTimes(2);
+    });
+
+    it('swallows a detached push rejection without an unhandled rejection', async () => {
+      const onUnhandled = jest.fn();
+      process.on('unhandledRejection', onUnhandled);
+      try {
+        push.sendToUser.mockRejectedValueOnce(new Error('provider exploded'));
+        const activity = await makeActivity(
+          'updated',
+          { changes: [`assigned to ${watcher.id}`] },
+          actor.id,
+          actor.displayName,
+        );
+        await expect(
+          service.notifyAssignment(task.id, activity.id, watcher.id, actor.displayName),
+        ).resolves.toBeUndefined();
+        await new Promise((resolve) => setImmediate(resolve));
+
+        expect(onUnhandled).not.toHaveBeenCalled();
+        expect(await prisma.notification.count({ where: { userId: watcher.id } })).toBe(1);
+      } finally {
+        process.off('unhandledRejection', onUnhandled);
+      }
+    });
   });
 
   describe('listForUser', () => {
