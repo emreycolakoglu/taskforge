@@ -173,7 +173,6 @@ describe('AuthProvider init redirects', () => {
     expect(callOrder).toEqual(['push-unsub', 'api-logout']);
 
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('/login', { replace: true }));
-    expect(getToken as ReturnType<typeof vi.fn>).toHaveBeenCalled;
   });
 
   it('clears the local push subscription when the API clears an unauthorized session', async () => {

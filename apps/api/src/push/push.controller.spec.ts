@@ -1,3 +1,4 @@
+import { ForbiddenException } from '@nestjs/common';
 import { PushController } from './push.controller';
 import { PushService } from './push.service';
 
@@ -8,6 +9,13 @@ describe('PushController', () => {
   const req = {
     user: { id: 'user-1' },
     headers: { 'user-agent': 'agent/1' },
+    session: { bot: false },
+  } as any;
+
+  const botReq = {
+    user: { id: 'user-1' },
+    headers: { 'user-agent': 'bot/1' },
+    session: { bot: true },
   } as any;
 
   beforeEach(() => {
@@ -27,6 +35,12 @@ describe('PushController', () => {
     const dto = { endpoint: 'https://push.example.com/abc', keys: { p256dh: 'p', auth: 'a' } };
     await expect(controller.subscribe(dto as any, req)).resolves.toEqual({ subscribed: true });
     expect(push.subscribe).toHaveBeenCalledWith('user-1', dto, 'agent/1');
+  });
+
+  it('POST subscribe rejects bot sessions', async () => {
+    const dto = { endpoint: 'https://push.example.com/abc', keys: { p256dh: 'p', auth: 'a' } };
+    expect(() => controller.subscribe(dto as any, botReq)).toThrow(ForbiddenException);
+    expect(push.subscribe).not.toHaveBeenCalled();
   });
 
   it('DELETE subscribe passes user id and endpoint', async () => {

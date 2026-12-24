@@ -151,6 +151,7 @@ describe('PushService', () => {
               privateKey: 'vapid-private',
             },
             TTL: 86400,
+            timeout: 10000,
           }),
         );
       }

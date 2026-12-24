@@ -81,7 +81,9 @@ export class PushService {
           await webpush.sendNotification(
             { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
             JSON.stringify(payload),
-            { vapidDetails, TTL: 86400 },
+            // Timeout keeps a wedged push service from stalling the API request
+            // path; notifications are awaited inline, so delivery latency is real.
+            { vapidDetails, TTL: 86400, timeout: 10000 },
           );
         } catch (err: any) {
           if (err?.statusCode === 404 || err?.statusCode === 410) {
