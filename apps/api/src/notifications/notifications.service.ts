@@ -111,6 +111,45 @@ export class NotificationsService {
     }
   }
 
+  async notifyAssignment(
+    taskId: string,
+    activityId: string,
+    assigneeId: string,
+    actorName: string,
+  ): Promise<void> {
+    if (!assigneeId) return;
+
+    const task = await this.prisma.task.findUnique({
+      where: { id: taskId },
+      include: { board: { select: { identifier: true } } },
+    });
+    if (!task) return;
+    const taskNumber = task.board?.identifier
+      ? `${task.board.identifier}-${task.number}`
+      : `#${task.number}`;
+
+    const summary = `${actorName} assigned ${taskNumber} "${task.title}" to you`;
+
+    await this.prisma.notification.createMany({
+      data: [
+        {
+          userId: assigneeId,
+          taskId,
+          activityId,
+          action: 'assigned',
+          summary,
+        },
+      ],
+    });
+
+    const created = await this.prisma.notification.findFirst({
+      where: { userId: assigneeId, activityId, action: 'assigned' },
+    });
+    if (created) {
+      this.events.emit('notification:created', created, undefined, { userRoom: assigneeId });
+    }
+  }
+
   private buildSummary(
     actor: string,
     action: string,

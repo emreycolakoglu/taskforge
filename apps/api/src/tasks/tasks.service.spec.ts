@@ -943,6 +943,58 @@ describe('TasksService', () => {
       expect(notifs).toHaveLength(1);
       expect(notifs[0].action).toBe('moved');
     });
+
+    it('assigning a task to another user notifies the assignee', async () => {
+      const task = await service.create(
+        { statusId: board.statuses[0].id, title: 'New task' },
+        user,
+      );
+      const other = await seedUser(prisma, { displayName: 'Other' });
+      await service.update(task.id, { assigneeId: other.id }, user);
+      const notifs = await prisma.notification.findMany({ where: { userId: other.id } });
+      expect(notifs).toHaveLength(1);
+      expect(notifs[0].action).toBe('assigned');
+      expect(notifs[0].summary).toBe(
+        `${user.displayName} assigned ${board.identifier}-${task.number} "New task" to you`,
+      );
+    });
+
+    it('creating a task already assigned to another user notifies the assignee', async () => {
+      const other = await seedUser(prisma, { displayName: 'Other' });
+      const task = await service.create(
+        { statusId: board.statuses[0].id, title: 'Assigned on create', assigneeId: other.id },
+        user,
+      );
+      const notifs = await prisma.notification.findMany({ where: { userId: other.id } });
+      expect(notifs).toHaveLength(1);
+      expect(notifs[0].action).toBe('assigned');
+      expect(notifs[0].summary).toBe(
+        `${user.displayName} assigned ${board.identifier}-${task.number} "Assigned on create" to you`,
+      );
+    });
+
+    it('self-assignment does not notify the actor', async () => {
+      const task = await service.create(
+        { statusId: board.statuses[0].id, title: 'New task' },
+        user,
+      );
+      await service.update(task.id, { assigneeId: user.id }, user);
+      const notifs = await prisma.notification.findMany({ where: { action: 'assigned' } });
+      expect(notifs).toHaveLength(0);
+    });
+
+    it('unassigning a task does not create an assigned notification', async () => {
+      const task = await service.create(
+        { statusId: board.statuses[0].id, title: 'New task' },
+        user,
+      );
+      const other = await seedUser(prisma, { displayName: 'Other' });
+      await service.update(task.id, { assigneeId: other.id }, user);
+      await prisma.notification.deleteMany();
+      await service.update(task.id, { assigneeId: null }, user);
+      const notifs = await prisma.notification.findMany({ where: { action: 'assigned' } });
+      expect(notifs).toHaveLength(0);
+    });
   });
 
   describe('setPublic', () => {

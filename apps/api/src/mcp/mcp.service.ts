@@ -444,7 +444,7 @@ export class McpService {
             },
           });
         });
-        await this.prisma.activity.create({
+        const createdActivity = await this.prisma.activity.create({
           data: {
             taskId: task.id,
             actorId,
@@ -453,6 +453,17 @@ export class McpService {
             detail: JSON.stringify({ title: task.title, parentId: params.parentId ?? null }),
           },
         });
+        if (user) {
+          await this.subscriptions.subscribe(task.id, user.id);
+        }
+        if (task.assigneeId && task.assigneeId !== user?.id) {
+          await this.notifications.notifyAssignment(
+            task.id,
+            createdActivity.id,
+            task.assigneeId,
+            actor,
+          );
+        }
         this.events.emit('task:created', task, task.status?.boardId);
         // TasksService.create parity: project pages hold no board room.
         if (task.projectId !== null) {
@@ -545,8 +556,10 @@ export class McpService {
           else changes.push(`added to project: ${project!.name}`);
         }
 
+        const assignedTo =
+          params.assigneeId && params.assigneeId !== existing.assigneeId ? params.assigneeId : null;
         if (changes.length > 0) {
-          await this.prisma.activity.create({
+          const activity = await this.prisma.activity.create({
             data: {
               taskId: params.id,
               actorId,
@@ -555,6 +568,10 @@ export class McpService {
               detail: JSON.stringify({ changes }),
             },
           });
+          await this.notifications.dispatchFromActivity(activity);
+          if (assignedTo && assignedTo !== actorId) {
+            await this.notifications.notifyAssignment(params.id, activity.id, assignedTo, actor);
+          }
         }
 
         // TFG-56 follow-up: parity with TasksService.update — clients need the
@@ -666,7 +683,7 @@ export class McpService {
         }
 
         const newStatus = await this.prisma.status.findUnique({ where: { id: params.statusId } });
-        await this.prisma.activity.create({
+        const movedActivity = await this.prisma.activity.create({
           data: {
             taskId: params.id,
             actorId,
@@ -679,6 +696,7 @@ export class McpService {
             }),
           },
         });
+        await this.notifications.dispatchFromActivity(movedActivity);
         this.events.emit('task:moved', task, task.status?.boardId);
         // Projects v2 §4: project kanban freshness (TasksService.move parity).
         if (task.projectId !== null) {

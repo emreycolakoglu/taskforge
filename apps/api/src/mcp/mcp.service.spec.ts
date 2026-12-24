@@ -406,6 +406,54 @@ describe('McpService', () => {
       );
       expect(res.result.estimate).toBe(3);
     });
+
+    it('subscribes the authenticated creator', async () => {
+      const res = await service.handleRequest(
+        {
+          method: 'tasks_create',
+          params: { statusId: board.statuses[0].id, title: 'Creator subscribed' },
+          id: 401,
+        },
+        user,
+      );
+      const sub = await prisma.taskSubscription.findUnique({
+        where: { taskId_userId: { taskId: res.result.id, userId: user.id } },
+      });
+      expect(sub).not.toBeNull();
+    });
+
+    it('notifies an explicitly assigned other user', async () => {
+      const other = await seedUser(prisma, { displayName: 'Other' });
+      const res = await service.handleRequest(
+        {
+          method: 'tasks_create',
+          params: {
+            statusId: board.statuses[0].id,
+            title: 'Assigned on create',
+            assigneeId: other.id,
+          },
+          id: 402,
+        },
+        user,
+      );
+      const notifs = await prisma.notification.findMany({ where: { userId: other.id } });
+      expect(notifs).toHaveLength(1);
+      expect(notifs[0].action).toBe('assigned');
+      expect(notifs[0].summary).toContain(`assigned ${res.result.taskNumber}`);
+      expect(notifs[0].summary).toContain('to you');
+    });
+
+    it('does not notify self-assignment by default', async () => {
+      await service.handleRequest(
+        {
+          method: 'tasks_create',
+          params: { statusId: board.statuses[0].id, title: 'Self assigned' },
+          id: 403,
+        },
+        user,
+      );
+      expect(await prisma.notification.count({ where: { action: 'assigned' } })).toBe(0);
+    });
   });
 
   describe('tasks_update', () => {
@@ -438,6 +486,20 @@ describe('McpService', () => {
         user,
       );
       expect(res.result.estimate).toBe(13);
+    });
+
+    it('notifies the new assignee when assignment changes', async () => {
+      const task = await seedTask(prisma, board.statuses[0].id, { title: 'Assign me' });
+      const other = await seedUser(prisma, { displayName: 'Other' });
+      const res = await service.handleRequest(
+        { method: 'tasks_update', params: { id: task.id, assigneeId: other.id }, id: 403 },
+        user,
+      );
+      expect(res.error).toBeUndefined();
+      const notifs = await prisma.notification.findMany({ where: { userId: other.id } });
+      expect(notifs).toHaveLength(1);
+      expect(notifs[0].action).toBe('assigned');
+      expect(notifs[0].summary).toContain('to you');
     });
 
     it('should clear a task estimate with null', async () => {
@@ -565,6 +627,24 @@ describe('McpService', () => {
         user,
       );
       expect(res.result.statusId).toBe(board.statuses[2].id);
+    });
+
+    it('notifies task subscribers when a task is moved', async () => {
+      const task = await seedTask(prisma, board.statuses[0].id, { title: 'Move me' });
+      const other = await seedUser(prisma, { displayName: 'Other' });
+      await prisma.taskSubscription.create({ data: { taskId: task.id, userId: other.id } });
+      await service.handleRequest(
+        {
+          method: 'tasks_move',
+          params: { id: task.id, statusId: board.statuses[2].id },
+          id: 706,
+        },
+        user,
+      );
+      const notifs = await prisma.notification.findMany({ where: { userId: other.id } });
+      expect(notifs).toHaveLength(1);
+      expect(notifs[0].action).toBe('moved');
+      expect(notifs[0].summary).toContain(board.statuses[2].name);
     });
 
     it('should stamp doneAt when moving to a Done status', async () => {

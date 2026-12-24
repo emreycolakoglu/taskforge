@@ -137,6 +137,26 @@ describe('NotificationsService', () => {
     });
   });
 
+  describe('notifyAssignment', () => {
+    it('creates an assigned notification for the assignee with a "to you" summary', async () => {
+      const activity = await makeActivity(
+        'updated',
+        { changes: [`assigned to ${watcher.id}`] },
+        actor.id,
+        actor.displayName,
+      );
+
+      await service.notifyAssignment(task.id, activity.id, watcher.id, actor.displayName);
+
+      const rows = await prisma.notification.findMany({ where: { userId: watcher.id } });
+      expect(rows).toHaveLength(1);
+      expect(rows[0].action).toBe('assigned');
+      expect(rows[0].summary).toBe(
+        `${actor.displayName} assigned ${board.identifier}-${task.number} "${task.title}" to you`,
+      );
+    });
+  });
+
   describe('notifyMentions', () => {
     it('creates a mentioned notification with the @-summary for each user', async () => {
       const activity = await prisma.activity.create({

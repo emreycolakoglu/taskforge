@@ -325,7 +325,7 @@ export class TasksService {
       });
     });
 
-    await this.prisma.activity.create({
+    const createdActivity = await this.prisma.activity.create({
       data: {
         taskId: task.id,
         actorId: user?.id ?? null,
@@ -337,6 +337,14 @@ export class TasksService {
 
     if (user) {
       await this.subscriptions.subscribe(task.id, user.id);
+    }
+    if (task.assigneeId && task.assigneeId !== user?.id) {
+      await this.notifications.notifyAssignment(
+        task.id,
+        createdActivity.id,
+        task.assigneeId,
+        user?.displayName ?? 'system',
+      );
     }
 
     this.events.emit('task:created', task, task.status.boardId);
@@ -440,6 +448,10 @@ export class TasksService {
       else detail.push(`added to project: ${project!.name}`);
     }
 
+    const assignedTo =
+      dto.assigneeId !== undefined && dto.assigneeId !== existing.assigneeId
+        ? dto.assigneeId
+        : null;
     if (detail.length > 0) {
       const activity = await this.prisma.activity.create({
         data: {
@@ -451,6 +463,14 @@ export class TasksService {
         },
       });
       await this.notifications.dispatchFromActivity(activity);
+      if (assignedTo && assignedTo !== user?.id) {
+        await this.notifications.notifyAssignment(
+          id,
+          activity.id,
+          assignedTo,
+          user?.displayName ?? 'system',
+        );
+      }
     }
 
     // TFG-56 follow-up: when parentage changed, tell clients which parent the
