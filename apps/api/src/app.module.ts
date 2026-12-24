@@ -16,6 +16,7 @@ import { RelationsModule } from './relations/relations.module';
 import { EventsModule } from './events/events.module';
 import { SubscriptionsModule } from './subscriptions/subscriptions.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { PushModule } from './push/push.module';
 import { PublicModule } from './public/public.module';
 import { ViewsModule } from './views/views.module';
 import { ProjectsModule } from './projects/projects.module';
@@ -47,6 +48,7 @@ import { AttachmentsModule } from './attachments/attachments.module';
     MembersModule,
     ViewsModule,
     ProjectsModule,
+    PushModule,
   ],
 })
 export class AppModule {}
