@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { useAuth } from '@/contexts/auth-context';
 import { api } from '@/hooks/api';
 import { useCreateInvite } from '@/hooks/use-users';
+import { PushNotificationsCard } from '@/components/push-notifications-card';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -180,6 +181,9 @@ export function AccountPage() {
           </form>
         </CardContent>
       </Card>
+
+      {/* Push notifications (per-device) */}
+      <PushNotificationsCard />
 
       {/* Admin actions */}
       {user.role === 'admin' && (

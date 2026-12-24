@@ -2,6 +2,7 @@ import { createContext, useContext, useState, useEffect, useCallback, type React
 import { useNavigate } from 'react-router-dom';
 import { api, setToken, clearToken, getToken, setOnUnauthorized } from '@/hooks/api';
 import { resetSocket } from '@/hooks/use-socket';
+import { clearPushSubscription, unsubscribeThisDeviceSilently } from '@/lib/push';
 import type { User } from '@/types';
 
 interface AuthContextValue {
@@ -47,6 +48,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
 
   const handleUnauthorized = useCallback(() => {
+    // No valid token left, so only the local browser subscription can be cleared;
+    // any orphaned server row is pruned on the next 404/410 push delivery.
+    void clearPushSubscription();
     setUser(null);
     setTokenState(null);
     clearToken();
@@ -121,6 +125,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     resetSocket();
+    // Unsubscribe this device before the token is cleared, so the server row is
+    // removed too (a shared browser must stop receiving the previous user's
+    // notifications). Best effort — never blocks logout.
+    try {
+      await unsubscribeThisDeviceSilently();
+    } catch {
+      // ignore
+    }
     try {
       await api.auth.logout();
     } catch {

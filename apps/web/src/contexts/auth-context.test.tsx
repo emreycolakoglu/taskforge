@@ -26,9 +26,15 @@ vi.mock('@/hooks/use-socket', () => ({
   resetSocket: vi.fn(),
 }));
 
+vi.mock('@/lib/push', () => ({
+  unsubscribeThisDeviceSilently: vi.fn().mockResolvedValue(undefined),
+  clearPushSubscription: vi.fn().mockResolvedValue(undefined),
+}));
+
 import { AuthProvider, useAuth } from './auth-context';
 import { api, getToken, setOnUnauthorized } from '@/hooks/api';
 import { resetSocket } from '@/hooks/use-socket';
+import { unsubscribeThisDeviceSilently, clearPushSubscription } from '@/lib/push';
 
 function setPath(path: string) {
   window.history.pushState({}, '', path);
@@ -138,5 +144,46 @@ describe('AuthProvider init redirects', () => {
     await waitFor(() => expect(api.auth.me).toHaveBeenCalled());
 
     expect(resetSocket).toHaveBeenCalledTimes(1);
+  });
+
+  it('unsubscribes push before logging out and clears it on forced 401', async () => {
+    setPath('/board/abc');
+    (getToken as ReturnType<typeof vi.fn>).mockReturnValue('old-token');
+    (api.auth.me as ReturnType<typeof vi.fn>).mockResolvedValue({
+      id: 'user-1',
+      email: 'user@example.com',
+      displayName: 'User',
+      role: 'member',
+    });
+    const callOrder: string[] = [];
+    (unsubscribeThisDeviceSilently as ReturnType<typeof vi.fn>).mockImplementation(async () => {
+      callOrder.push('push-unsub');
+      return undefined;
+    });
+    (api.auth.logout as ReturnType<typeof vi.fn>).mockImplementation(async () => {
+      callOrder.push('api-logout');
+      return { success: true };
+    });
+    renderProviderWithLogout();
+
+    await waitFor(() => expect(api.auth.me).toHaveBeenCalled());
+    fireEvent.click(document.querySelector('button')!);
+
+    await waitFor(() => expect(api.auth.logout).toHaveBeenCalled());
+    expect(callOrder).toEqual(['push-unsub', 'api-logout']);
+
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/login', { replace: true }));
+    expect(getToken as ReturnType<typeof vi.fn>).toHaveBeenCalled;
+  });
+
+  it('clears the local push subscription when the API clears an unauthorized session', async () => {
+    setPath('/board/abc');
+    renderProvider();
+
+    await waitFor(() => expect(setOnUnauthorized).toHaveBeenCalled());
+    const handler = (setOnUnauthorized as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    act(() => handler());
+
+    await waitFor(() => expect(clearPushSubscription).toHaveBeenCalledTimes(1));
   });
 });
