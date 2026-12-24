@@ -252,6 +252,12 @@ export interface Notification {
   task?: { id: string; title: string; number: number; board: { identifier: string } };
 }
 
+/** Sent to POST /api/push/subscribe: the browser's push subscription to register. */
+export interface PushSubscriptionInput {
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+}
+
 export interface TaskSubscriptionState {
   subscribed: boolean;
 }

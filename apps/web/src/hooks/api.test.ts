@@ -985,4 +985,44 @@ describe('api', () => {
     );
     expect(result.updated).toBe(5);
   });
+
+  it('api.push.vapidKey → GET /push/vapid-key', async () => {
+    mockFetch.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ publicKey: 'k' }) });
+    const { api } = await import('./api');
+    await expect(api.push.vapidKey()).resolves.toEqual({ publicKey: 'k' });
+    expect(mockFetch).toHaveBeenCalledWith('/api/push/vapid-key', expect.anything());
+  });
+
+  it('api.push.subscribe → POST /push/subscribe with JSON body', async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve({ subscribed: true }),
+    });
+    const { api } = await import('./api');
+    const body = { endpoint: 'https://push.example.com/x', keys: { p256dh: 'p', auth: 'a' } };
+    await expect(api.push.subscribe(body)).resolves.toEqual({ subscribed: true });
+    const [, options] = mockFetch.mock.calls[0];
+    expect(mockFetch).toHaveBeenCalledWith(
+      '/api/push/subscribe',
+      expect.objectContaining({ method: 'POST' }),
+    );
+    expect(options.body).toBe(JSON.stringify(body));
+  });
+
+  it('api.push.unsubscribe → DELETE /push/subscribe with JSON body', async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve({ subscribed: false }),
+    });
+    const { api } = await import('./api');
+    await expect(api.push.unsubscribe('https://push.example.com/x')).resolves.toEqual({
+      subscribed: false,
+    });
+    const [, options] = mockFetch.mock.calls[0];
+    expect(mockFetch).toHaveBeenCalledWith(
+      '/api/push/subscribe',
+      expect.objectContaining({ method: 'DELETE' }),
+    );
+    expect(options.body).toBe(JSON.stringify({ endpoint: 'https://push.example.com/x' }));
+  });
 });

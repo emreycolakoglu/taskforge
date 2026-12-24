@@ -19,6 +19,7 @@ import {
   RelationEntry,
   TaskRelations,
   Notification,
+  PushSubscriptionInput,
   TaskSubscriptionState,
   Member,
   Document,
@@ -385,6 +386,21 @@ export const api = {
     markRead: (id: string) =>
       request<{ read: boolean }>(`/notifications/${id}/read`, { method: 'POST' }),
     markAllRead: () => request<{ updated: number }>('/notifications/read-all', { method: 'POST' }),
+  },
+
+  // Push subscriptions (Web Push)
+  push: {
+    vapidKey: () => request<{ publicKey: string }>('/push/vapid-key'),
+    subscribe: (data: PushSubscriptionInput) =>
+      request<{ subscribed: boolean }>('/push/subscribe', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    unsubscribe: (endpoint: string) =>
+      request<{ subscribed: boolean }>('/push/subscribe', {
+        method: 'DELETE',
+        body: JSON.stringify({ endpoint }),
+      }),
   },
 
   // Members
